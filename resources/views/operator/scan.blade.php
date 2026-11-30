@@ -1,7 +1,23 @@
 @extends('layouts.app')
 @section('title','اسکن مهمان · '.$event->name)
 @section('content')
-<div class="scan-wrap"><a href="{{ route('operator.events') }}" class="text-decoration-none">← انتخاب رویداد دیگر</a><h1 class="h4 mt-3">پذیرش مهمان</h1><p class="text-secondary">{{ $event->name }}</p><div id="reader" class="bg-white"></div><div class="card scan-status p-3 mt-3 text-center" id="scan-status" aria-live="polite">برای فعال‌کردن دوربین، دکمه شروع را بزنید.</div><button id="start-scan" class="btn btn-primary btn-lg w-100 mt-3">شروع دوربین</button><p class="small text-secondary mt-3">تصویر دوربین فقط در مرورگر برای خواندن کد استفاده می‌شود.</p></div>
+<div class="scan-wrap">
+    <div class="scan-heading">
+        <div>
+            <a href="{{ route('operator.events') }}" class="text-decoration-none">← انتخاب رویداد</a>
+            <h1 class="h3 mt-3 mb-0">پذیرش مهمان</h1>
+        </div>
+        <span class="badge rounded-pill text-bg-success px-3 py-2">پذیرش فعال</span>
+    </div>
+    <div class="scan-event mb-3"><span class="small text-secondary d-block">رویداد انتخاب‌شده</span><strong>{{ $event->name }}</strong></div>
+    <section class="card scan-panel">
+        <div class="d-flex justify-content-between align-items-center mb-3"><h2 class="h6 mb-0">اسکن کد مهمان</h2><span class="small text-secondary">دوربین پشت گوشی را مقابل QR بگیرید</span></div>
+        <div id="reader" aria-label="نمای دوربین برای اسکن کد QR"></div>
+        <div class="card scan-status" id="scan-status" aria-live="polite" role="status">برای شروع پذیرش، دکمه فعال‌سازی دوربین را بزنید.</div>
+        <button id="start-scan" class="btn btn-primary btn-lg w-100 mt-3">فعال‌سازی دوربین</button>
+        <p class="small text-secondary text-center mt-3 mb-0">تصویر دوربین فقط در مرورگر برای خواندن کد استفاده می‌شود.</p>
+    </section>
+</div>
 @endsection
 @push('scripts')
 <script>
@@ -14,7 +30,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let lastUuid = '';
     let lastSeenAt = 0;
     const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-    function show(message, tone = 'info') { statusBox.className = `card scan-status p-3 mt-3 text-center text-bg-${tone}`; statusBox.textContent = message; }
+    function show(message, tone = 'info') { statusBox.className = `card scan-status text-bg-${tone}`; statusBox.textContent = message; }
     async function onScan(decodedText) {
         const uuid = decodedText.trim();
         if (pending || (uuid === lastUuid && Date.now() - lastSeenAt < 2500)) return;
@@ -30,8 +46,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     startButton.addEventListener('click', async () => {
         startButton.disabled = true; startButton.textContent = 'در حال فعال‌سازی دوربین…';
-        try { await scanner.start({facingMode: 'environment'}, {fps: 10, qrbox: {width: 250, height: 250}}, onScan, () => {}); startButton.classList.add('d-none'); show('دوربین فعال است؛ کد مهمان را مقابل دوربین بگیرید.', 'info'); }
-        catch { startButton.disabled = false; startButton.textContent = 'تلاش دوباره برای شروع دوربین'; show('دسترسی به دوربین ممکن نیست. اجازه دسترسی مرورگر و اتصال امن HTTPS را بررسی کنید.', 'danger'); }
+        try { await scanner.start({facingMode: 'environment'}, {fps: 10, qrbox: {width: 250, height: 250}}, onScan, () => {}); startButton.classList.add('d-none'); show('دوربین آماده است · کد مهمان را مقابل دوربین بگیرید.', 'info'); }
+        catch { startButton.disabled = false; startButton.textContent = 'تلاش دوباره برای فعال‌سازی دوربین'; show('دسترسی به دوربین ممکن نیست. اجازه دسترسی مرورگر و اتصال امن HTTPS را بررسی کنید.', 'danger'); }
     });
 });
 </script>
