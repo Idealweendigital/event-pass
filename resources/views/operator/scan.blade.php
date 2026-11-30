@@ -40,7 +40,10 @@ document.addEventListener('DOMContentLoaded', () => {
             const response = await fetch(@json(route('operator.attendance.store')), {method: 'POST', headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content}, body: JSON.stringify({uuid, event_id: eventId})});
             const result = await response.json();
             if (!response.ok) { show(result.message || 'ثبت حضور انجام نشد.', response.status === 409 ? 'warning' : 'danger'); }
-            else { show(`${result.message} · ${result.next}`, 'success'); }
+            else {
+                show(`${result.message} · ${result.next}`, 'success');
+                if (typeof navigator.vibrate === 'function') navigator.vibrate(90);
+            }
         } catch { show('ارتباط با سرور برقرار نشد. دوباره تلاش کنید.', 'danger'); }
         finally { pending = false; }
     }
