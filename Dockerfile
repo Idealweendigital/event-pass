@@ -22,6 +22,7 @@ RUN set -eux; \
     rm -rf /var/lib/apt/lists/*
 
 COPY docker/php/production.ini /usr/local/etc/php/conf.d/zz-production.ini
+COPY docker/php/www-production.conf /usr/local/etc/php-fpm.d/zz-production.conf
 
 FROM php-base AS vendor
 
@@ -69,7 +70,8 @@ RUN set -eux; \
         bootstrap/cache; \
     if [ ! -e public/storage ]; then ln -s ../storage/app/public public/storage; fi; \
     chown -R www-data:www-data storage bootstrap/cache; \
-    chmod -R ug+rwX storage bootstrap/cache
+    chmod -R u+rwX,go+rX storage; \
+    chmod -R ug+rwX bootstrap/cache
 
 EXPOSE 9000
 
@@ -78,6 +80,8 @@ CMD ["php-fpm"]
 FROM nginx:stable-alpine AS nginx
 
 WORKDIR /var/www/html
+
+RUN addgroup -g 33 -S www-data && addgroup nginx www-data
 
 COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY public/ /var/www/html/public/

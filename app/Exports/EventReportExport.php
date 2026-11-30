@@ -3,11 +3,13 @@
 namespace App\Exports;
 
 use App\Models\Event;
-use Illuminate\Support\Collection;
-use Maatwebsite\Excel\Concerns\FromCollection;
+use App\Models\Guest;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithMapping;
 
-class EventReportExport implements FromCollection, WithHeadings
+class EventReportExport implements FromQuery, WithHeadings, WithMapping
 {
     public function __construct(public Event $event) {}
 
@@ -16,8 +18,21 @@ class EventReportExport implements FromCollection, WithHeadings
         return ['first_name', 'last_name', 'phone', 'job', 'attendance_status', 'checked_in_at', 'operator_name'];
     }
 
-    public function collection(): Collection
+    public function query(): HasMany
     {
-        return $this->event->guests()->with('attendance.operator')->orderBy('id')->get()->map(fn ($guest) => [$guest->first_name, $guest->last_name, $guest->phone, $guest->job, $guest->attendance ? 'حاضر' : 'غایب', $guest->attendance?->checked_in_at?->format('Y-m-d H:i:s'), $guest->attendance?->operator?->first_name.' '.$guest->attendance?->operator?->last_name]);
+        return $this->event->guests()->with('attendance.operator')->orderBy('guests.id');
+    }
+
+    public function map(Guest $guest): array
+    {
+        return [
+            $guest->first_name,
+            $guest->last_name,
+            $guest->phone,
+            $guest->job,
+            $guest->attendance ? 'حاضر' : 'غایب',
+            $guest->attendance?->checked_in_at?->format('Y-m-d H:i:s'),
+            $guest->attendance?->operator?->first_name.' '.$guest->attendance?->operator?->last_name,
+        ];
     }
 }
