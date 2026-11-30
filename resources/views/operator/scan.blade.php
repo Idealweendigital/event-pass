@@ -18,7 +18,6 @@
         <p class="small text-secondary text-center mt-3 mb-0">تصویر دوربین فقط در مرورگر برای خواندن کد استفاده می‌شود.</p>
     </section>
 </div>
-<div id="scan-feedback-overlay" class="scan-feedback-overlay" aria-hidden="true"></div>
 @endsection
 @push('scripts')
 <script>
@@ -26,7 +25,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const eventId = {{ $event->id }};
     const scanner = new Html5Qrcode('reader');
     const statusBox = document.getElementById('scan-status');
-    const feedbackOverlay = document.getElementById('scan-feedback-overlay');
+    const feedbackOverlay = document.createElement('div');
+    feedbackOverlay.className = 'scan-feedback-overlay';
+    feedbackOverlay.setAttribute('aria-hidden', 'true');
+    document.body.append(feedbackOverlay);
     const startButton = document.getElementById('start-scan');
     let pending = false;
     let feedbackTimer;

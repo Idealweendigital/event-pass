@@ -45,7 +45,7 @@ h1, h2, h3 { letter-spacing: -.025em; font-weight: 750; }
 @keyframes scan-flash-success { 0%, 35% { background: #00e676; color: #00331a; } 100% { background: #e7f5ed; color: #17633d; } }
 @keyframes scan-flash-warning { 0%, 35% { background: #ffd600; color: #332500; } 100% { background: #fff7e6; color: #76500a; } }
 @keyframes scan-flash-danger { 0%, 35% { background: #ff1744; color: #3b0010; } 100% { background: #fff0ef; color: #a32921; } }
-.scan-feedback-overlay { position: fixed; inset: 0; z-index: 2000; pointer-events: none; background: transparent; }
+.scan-feedback-overlay { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 2000; pointer-events: none; background: transparent; }
 .scan-feedback-overlay.is-pending { background: #ff7900; }
 .scan-feedback-overlay.is-success { background: #00e676; animation: scan-overlay-result .7s ease-out forwards; }
 .scan-feedback-overlay.is-duplicate { background: #ffd600; animation: scan-overlay-result .7s ease-out forwards; }
