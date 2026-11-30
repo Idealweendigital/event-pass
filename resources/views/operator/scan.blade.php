@@ -18,6 +18,7 @@
         <p class="small text-secondary text-center mt-3 mb-0">تصویر دوربین فقط در مرورگر برای خواندن کد استفاده می‌شود.</p>
     </section>
 </div>
+<div id="scan-feedback-overlay" class="scan-feedback-overlay" aria-hidden="true"></div>
 @endsection
 @push('scripts')
 <script>
@@ -25,8 +26,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const eventId = {{ $event->id }};
     const scanner = new Html5Qrcode('reader');
     const statusBox = document.getElementById('scan-status');
+    const feedbackOverlay = document.getElementById('scan-feedback-overlay');
     const startButton = document.getElementById('start-scan');
     let pending = false;
+    let feedbackTimer;
     let lastUuid = '';
     let lastSeenAt = 0;
     const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -38,20 +41,39 @@ document.addEventListener('DOMContentLoaded', () => {
             statusBox.classList.add(`scan-flash-${tone}`);
         }
     }
+    function setFeedback(state) {
+        clearTimeout(feedbackTimer);
+        feedbackOverlay.className = `scan-feedback-overlay${state ? ` is-${state}` : ''}`;
+        if (state && state !== 'pending') {
+            feedbackTimer = setTimeout(() => {
+                feedbackOverlay.className = 'scan-feedback-overlay';
+            }, 700);
+        }
+    }
     async function onScan(decodedText) {
         const uuid = decodedText.trim();
         if (pending || (uuid === lastUuid && Date.now() - lastSeenAt < 2500)) return;
         if (!uuidPattern.test(uuid)) { show('کد اسکن‌شده معتبر نیست. لطفاً کد QR مهمان را اسکن کنید.', 'danger'); return; }
         pending = true; lastUuid = uuid; lastSeenAt = Date.now(); show('در حال بررسی مهمان…', 'primary');
         try {
-            const response = await fetch(@json(route('operator.attendance.store')), {method: 'POST', headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content}, body: JSON.stringify({uuid, event_id: eventId})});
+            const request = fetch(@json(route('operator.attendance.store')), {method: 'POST', headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content}, body: JSON.stringify({uuid, event_id: eventId})});
+            setFeedback('pending');
+            const response = await request;
             const result = await response.json();
-            if (!response.ok) { show(result.message || 'ثبت حضور انجام نشد.', response.status === 409 ? 'warning' : 'danger'); }
+            if (!response.ok) {
+                const isDuplicate = response.status === 409;
+                show(result.message || 'ثبت حضور انجام نشد.', isDuplicate ? 'warning' : 'danger');
+                setFeedback(isDuplicate ? 'duplicate' : 'error');
+            }
             else {
                 show(`${result.message} · ${result.next}`, 'success');
+                setFeedback('success');
                 if (typeof navigator.vibrate === 'function') navigator.vibrate(90);
             }
-        } catch { show('ارتباط با سرور برقرار نشد. دوباره تلاش کنید.', 'danger'); }
+        } catch {
+            show('ارتباط با سرور برقرار نشد. دوباره تلاش کنید.', 'danger');
+            setFeedback('error');
+        }
         finally { pending = false; }
     }
     startButton.addEventListener('click', async () => {
