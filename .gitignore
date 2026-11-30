@@ -14,7 +14,11 @@
 /.zed
 /auth.json
 /node_modules
-/public/build
+/public/build/*
+!/public/build/
+!/public/build/manifest.json
+!/public/build/assets/
+!/public/build/assets/*
 /public/fonts-manifest.dev.json
 /public/hot
 /public/storage

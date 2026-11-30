@@ -1,9 +1,18 @@
-@import 'tailwindcss';
+@import 'bootstrap/dist/css/bootstrap.rtl.min.css';
 
-@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
-@source '../../storage/framework/views/*.php';
-
-@theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
-}
+:root { --ink: #172b4d; --muted: #667085; --line: #e7ebf1; --canvas: #f5f7fb; --brand: #226b57; --brand-dark: #184d40; }
+body { direction: rtl; text-align: right; background: var(--canvas); color: var(--ink); font-family: Tahoma, Arial, sans-serif; }
+.navbar-brand { font-weight: 800; letter-spacing: -.03em; }
+.navbar { box-shadow: 0 2px 12px #172b4d0d; }
+.page-shell { max-width: 1200px; margin: 2rem auto; padding: 0 1rem; }
+.card { border: 1px solid var(--line); border-radius: 1rem; box-shadow: 0 6px 22px #172b4d08; }
+.card-header { background: white; border-bottom: 1px solid var(--line); }
+.btn-primary { background: var(--brand); border-color: var(--brand); }
+.btn-primary:hover { background: var(--brand-dark); border-color: var(--brand-dark); }
+.form-control, .form-select { min-height: 44px; }
+.scan-wrap { max-width: 620px; margin: 1rem auto; }
+#reader { overflow: hidden; border-radius: 1rem; border: 2px solid var(--line); min-height: 260px; }
+.scan-status { min-height: 74px; font-size: 1.15rem; }
+.qr-print { max-width: 360px; margin: 2rem auto; background: white; border-radius: 1rem; padding: 2rem; text-align: center; }
+.qr-print img { width: 260px; max-width: 100%; }
+@media print { body * { visibility: hidden; } .qr-print, .qr-print * { visibility: visible; } .qr-print { position: absolute; inset: 0; margin: auto; box-shadow: none; } .no-print { display: none !important; } }
