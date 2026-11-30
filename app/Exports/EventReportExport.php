@@ -23,7 +23,10 @@ class EventReportExport implements FromQuery, WithHeadings, WithMapping
         return $this->event->guests()->with('attendance.operator')->orderBy('guests.id');
     }
 
-    public function map(Guest $guest): array
+    /**
+     * @param  Guest  $guest
+     */
+    public function map(mixed $guest): array
     {
         return [
             $guest->first_name,
