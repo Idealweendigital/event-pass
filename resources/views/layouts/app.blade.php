@@ -4,13 +4,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>@yield('title', 'مدیریت مهمانان رویداد')</title>
+    <title>@yield('title', 'مدیریت رویداد')</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body>
 <nav class="navbar">
     <div class="container d-flex justify-content-between align-items-center">
-        <a class="navbar-brand text-success text-decoration-none" href="{{ route('dashboard') }}">مهمان‌یار</a>
+        <a class="navbar-brand text-success text-decoration-none" href="{{ route('dashboard') }}">مدیریت رویداد</a>
         @auth
             <div class="d-flex align-items-center gap-3">
                 @if(auth()->user()->role === 'admin')
