@@ -16,7 +16,7 @@ RUN set -eux; \
 
 RUN set -eux; \
     apt-get update; \
-    apt-get install -y --no-install-recommends \
+    apt-get install -y --no-install-recommends --fix-missing \
     libfreetype6-dev \
     libicu-dev \
     libjpeg62-turbo-dev \
