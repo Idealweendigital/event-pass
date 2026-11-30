@@ -94,7 +94,7 @@ FROM nginx:stable-alpine AS nginx
 
 WORKDIR /var/www/html
 
-RUN addgroup -g 33 -S www-data && addgroup nginx www-data
+RUN addgroup -g 33 -S php-fpm && addgroup nginx php-fpm
 
 COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY public/ /var/www/html/public/
