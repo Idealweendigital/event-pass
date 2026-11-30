@@ -16,7 +16,7 @@ RUN set -eux; \
 
 RUN set -eux; \
     apt-get update; \
-    apt-get install -y --no-install-recommends --fix-missing \
+    apt-get install -y --no-install-recommends \
     libfreetype6-dev \
     libicu-dev \
     libjpeg62-turbo-dev \
@@ -30,7 +30,6 @@ RUN set -eux; \
     gd \
     intl \
     mbstring \
-    opcache \
     pdo_mysql \
     zip; \
     rm -rf /var/lib/apt/lists/*
