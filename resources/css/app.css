@@ -33,11 +33,18 @@ h1, h2, h3 { letter-spacing: -.025em; font-weight: 750; }
 #reader img { max-width: 100%; }
 #reader__dashboard_section_csr button { margin: .5rem; }
 .scan-status { display: flex; align-items: center; justify-content: center; min-height: 78px; margin-top: 1rem; padding: 1rem; border: 0; font-size: 1.05rem; font-weight: 700; }
-.scan-status.text-bg-info { background: #eaf2ff !important; color: #174a8b !important; }
-.scan-status.text-bg-primary { background: #e8f1ff !important; color: #174a8b !important; }
-.scan-status.text-bg-success { background: #e7f5ed !important; color: #17633d !important; }
-.scan-status.text-bg-danger { background: #fff0ef !important; color: #a32921 !important; }
-.scan-status.text-bg-warning { background: #fff7e6 !important; color: #76500a !important; }
+.scan-status { text-align: center; transition: background-color .7s ease, color .7s ease; }
+.scan-status.text-bg-info { background: #eaf2ff; color: #174a8b; }
+.scan-status.text-bg-primary { background: #e8f1ff; color: #174a8b; }
+.scan-status.text-bg-success { background: #e7f5ed; color: #17633d; }
+.scan-status.text-bg-danger { background: #fff0ef; color: #a32921; }
+.scan-status.text-bg-warning { background: #fff7e6; color: #76500a; }
+.scan-status.scan-flash-success { animation: scan-flash-success .7s ease-out; }
+.scan-status.scan-flash-warning { animation: scan-flash-warning .7s ease-out; }
+.scan-status.scan-flash-danger { animation: scan-flash-danger .7s ease-out; }
+@keyframes scan-flash-success { 0%, 35% { background: #00e676; color: #00331a; } 100% { background: #e7f5ed; color: #17633d; } }
+@keyframes scan-flash-warning { 0%, 35% { background: #ffd600; color: #332500; } 100% { background: #fff7e6; color: #76500a; } }
+@keyframes scan-flash-danger { 0%, 35% { background: #ff1744; color: #3b0010; } 100% { background: #fff0ef; color: #a32921; } }
 .qr-print { max-width: 420px; margin: 2rem auto; padding: 2rem; background: white; border: 1px solid var(--line); border-radius: 1rem; text-align: center; }
 .qr-print img { width: 260px; max-width: 100%; }
 @media (max-width: 575.98px) { .page-shell { margin: 1.1rem auto; padding: 0 .85rem; } .navbar .container { padding-inline: .9rem; } .scan-wrap { margin: 0; } .scan-heading { align-items: flex-start; flex-direction: column; } #reader { min-height: 260px; } #reader video { max-height: 48vh; } .table td, .table th { padding: .7rem; } }

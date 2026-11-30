@@ -30,7 +30,14 @@ document.addEventListener('DOMContentLoaded', () => {
     let lastUuid = '';
     let lastSeenAt = 0;
     const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-    function show(message, tone = 'info') { statusBox.className = `card scan-status text-bg-${tone}`; statusBox.textContent = message; }
+    function show(message, tone = 'info') {
+        statusBox.className = `card scan-status text-bg-${tone}`;
+        statusBox.textContent = message;
+        if (['success', 'warning', 'danger'].includes(tone)) {
+            void statusBox.offsetWidth;
+            statusBox.classList.add(`scan-flash-${tone}`);
+        }
+    }
     async function onScan(decodedText) {
         const uuid = decodedText.trim();
         if (pending || (uuid === lastUuid && Date.now() - lastSeenAt < 2500)) return;
