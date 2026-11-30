@@ -1,24 +1,38 @@
 FROM php:8.5-fpm-bookworm AS php-base
+RUN set -eux; \
+    printf '%s\n' \
+    'Types: deb' \
+    'URIs: http://mirror.famaserver.com/debian' \
+    'Suites: bookworm bookworm-updates' \
+    'Components: main' \
+    'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
+    '' \
+    'Types: deb' \
+    'URIs: https://mirror.metanet.ch/debian-security' \
+    'Suites: bookworm-security' \
+    'Components: main' \
+    'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
+    > /etc/apt/sources.list.d/debian.sources
 
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
-        libfreetype6-dev \
-        libicu-dev \
-        libjpeg62-turbo-dev \
-        libonig-dev \
-        libpng-dev \
-        libzip-dev; \
+    libfreetype6-dev \
+    libicu-dev \
+    libjpeg62-turbo-dev \
+    libonig-dev \
+    libpng-dev \
+    libzip-dev; \
     docker-php-ext-configure gd --with-freetype --with-jpeg; \
     docker-php-ext-install -j"$(nproc)" \
-        bcmath \
-        exif \
-        gd \
-        intl \
-        mbstring \
-        opcache \
-        pdo_mysql \
-        zip; \
+    bcmath \
+    exif \
+    gd \
+    intl \
+    mbstring \
+    opcache \
+    pdo_mysql \
+    zip; \
     rm -rf /var/lib/apt/lists/*
 
 COPY docker/php/production.ini /usr/local/etc/php/conf.d/zz-production.ini
@@ -60,14 +74,14 @@ COPY --from=assets /var/www/html/public/build /var/www/html/public/build
 
 RUN set -eux; \
     mkdir -p \
-        storage/app/private \
-        storage/app/public \
-        storage/framework/cache/data \
-        storage/framework/sessions \
-        storage/framework/testing \
-        storage/framework/views \
-        storage/logs \
-        bootstrap/cache; \
+    storage/app/private \
+    storage/app/public \
+    storage/framework/cache/data \
+    storage/framework/sessions \
+    storage/framework/testing \
+    storage/framework/views \
+    storage/logs \
+    bootstrap/cache; \
     if [ ! -e public/storage ]; then ln -s ../storage/app/public public/storage; fi; \
     chown -R www-data:www-data storage bootstrap/cache; \
     chmod -R u+rwX,go+rX storage; \
