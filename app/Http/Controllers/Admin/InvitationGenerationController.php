@@ -12,6 +12,7 @@ use Illuminate\Bus\Batch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -96,7 +97,24 @@ class InvitationGenerationController extends Controller
 
     public function download(Event $event, InvitationGenerationRun $run): StreamedResponse
     {
+        Log::warning('Temporary invitation download diagnostic: controller reached.', [
+            'event_id' => $event->id,
+            'run_id' => $run->id,
+        ]);
+
+        $downloadContext = [
+            'event_id' => $event->id,
+            'run_id' => $run->id,
+            'run_event_id' => $run->event_id,
+            'status' => $run->status,
+            'zip_path' => $run->zip_path,
+            'file_exists' => $run->zip_path !== null && Storage::disk('local')->exists($run->zip_path),
+        ];
+        Log::warning('Temporary invitation download diagnostic: run validation.', $downloadContext);
         abort_unless($run->event_id === $event->id && $run->status === 'completed' && $run->zip_path !== null, 404);
+
+        $downloadContext['file_exists'] = Storage::disk('local')->exists($run->zip_path);
+        Log::warning('Temporary invitation download diagnostic: archive validation.', $downloadContext);
         abort_unless(Storage::disk('local')->exists($run->zip_path), 404);
 
         $response = Storage::disk('local')->download($run->zip_path, 'invitations-'.$event->id.'-'.$run->id.'.zip');
