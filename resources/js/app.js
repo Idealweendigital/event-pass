@@ -1,5 +1,6 @@
 import 'bootstrap';
 import { Html5Qrcode } from 'html5-qrcode';
+import './invitation-editor';
 
 window.Html5Qrcode = Html5Qrcode;
 

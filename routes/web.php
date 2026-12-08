@@ -3,6 +3,8 @@
 use App\Http\Controllers\Admin\EventController;
 use App\Http\Controllers\Admin\GuestController;
 use App\Http\Controllers\Admin\ImportController;
+use App\Http\Controllers\Admin\InvitationDesignController;
+use App\Http\Controllers\Admin\InvitationGenerationController;
 use App\Http\Controllers\Admin\OperatorController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Operator\AttendanceController;
@@ -23,6 +25,13 @@ Route::middleware('auth')->group(function () {
         Route::put('/events/{event}/guests/{guest}', [GuestController::class, 'update'])->name('guests.update');
         Route::delete('/events/{event}/guests/{guest}', [GuestController::class, 'destroy'])->name('guests.destroy');
         Route::get('/events/{event}/guests/{guest}/qr', [GuestController::class, 'qr'])->name('guests.qr');
+        Route::get('/events/{event}/invitations/design', [InvitationDesignController::class, 'edit'])->name('invitations.design.edit');
+        Route::post('/events/{event}/invitations/design', [InvitationDesignController::class, 'store'])->name('invitations.design.store');
+        Route::get('/events/{event}/invitations/template', [InvitationDesignController::class, 'template'])->name('invitations.template');
+        Route::post('/events/{event}/invitations/generate', [InvitationGenerationController::class, 'start'])->name('invitations.generate');
+        Route::get('/events/{event}/invitations/generations/latest', [InvitationGenerationController::class, 'latest'])->name('invitations.generations.latest');
+        Route::get('/events/{event}/invitations/generations/{run}/status', [InvitationGenerationController::class, 'status'])->name('invitations.generations.status');
+        Route::get('/events/{event}/invitations/generations/{run}/download', [InvitationGenerationController::class, 'download'])->name('invitations.download');
         Route::get('/events/{event}/import', [ImportController::class, 'create'])->name('import.create');
         Route::post('/events/{event}/import', [ImportController::class, 'store'])->name('import.store');
         Route::get('/guest-template', [ImportController::class, 'template'])->name('import.template');

@@ -3,7 +3,7 @@
 @section('content')
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
     <div><a href="{{ route('admin.events.index') }}" class="text-decoration-none">رویدادها</a><h1 class="h3 mt-2 mb-0">{{ $event->name }} · مهمانان</h1></div>
-    <div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary" href="{{ route('admin.import.create', $event) }}">ورود از اکسل</a><a class="btn btn-primary" href="#new-guest">افزودن مهمان</a></div>
+    <div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary" href="{{ route('admin.import.create', $event) }}">ورود از اکسل</a><a class="btn btn-outline-primary" href="{{ route('admin.invitations.design.edit', $event) }}">کارت دعوت</a><a class="btn btn-primary" href="#new-guest">افزودن مهمان</a></div>
 </div>
 <section class="card p-3 p-md-4 mb-3" id="new-guest">
     <h2 class="h5 mb-3">ثبت مهمان جدید</h2>

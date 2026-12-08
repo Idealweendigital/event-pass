@@ -2,6 +2,7 @@
 
 :root { --ink: #172b4d; --muted: #667085; --line: #e5eaf1; --canvas: #f4f7fb; --brand: #176b57; --brand-dark: #105342; --surface: #fff; }
 body { min-height: 100vh; direction: rtl; text-align: right; background: var(--canvas); color: var(--ink); font-family: Tahoma, Arial, sans-serif; line-height: 1.7; }
+@font-face { font-family: Vazirmatn; src: url('/fonts/Vazirmatn-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
 a { color: var(--brand); }
 .navbar { min-height: 68px; background: var(--surface); border-bottom: 1px solid var(--line); box-shadow: 0 4px 18px #172b4d08; }
 .navbar-brand { font-weight: 800; letter-spacing: -.03em; }
@@ -53,5 +54,12 @@ h1, h2, h3 { letter-spacing: -.025em; font-weight: 750; }
 @keyframes scan-overlay-result { to { opacity: 0; } }
 .qr-print { max-width: 420px; margin: 2rem auto; padding: 2rem; background: white; border: 1px solid var(--line); border-radius: 1rem; text-align: center; }
 .qr-print img { width: 260px; max-width: 100%; }
+.invitation-editor-shell { overflow-x: auto; }
+.invitation-editor { position: relative; width: min(100%, 900px); margin-inline: auto; line-height: 1; user-select: none; }
+.invitation-editor > img { display: block; width: 100%; height: auto; }
+.invitation-element { position: absolute; transform: translate(-50%, -50%); cursor: move; touch-action: none; direction: rtl; }
+.invitation-element:active { cursor: grabbing; }
+.invitation-text-element { white-space: nowrap; font-family: Vazirmatn, Tahoma, sans-serif; font-weight: 400; }
+.invitation-qr-element { display: grid; place-items: center; min-width: 28px; min-height: 28px; border: 2px dashed var(--brand); background: #ffffffaa; color: var(--brand); font: 700 .8rem Tahoma, sans-serif; }
 @media (max-width: 575.98px) { .page-shell { margin: 1.1rem auto; padding: 0 .85rem; } .navbar .container { padding-inline: .9rem; } .scan-wrap { margin: 0; } .scan-heading { align-items: flex-start; flex-direction: column; } #reader { min-height: 260px; } #reader video { max-height: 48vh; } .table td, .table th { padding: .7rem; } }
 @media print { body * { visibility: hidden; } .qr-print, .qr-print * { visibility: visible; } .qr-print { position: absolute; inset: 0; margin: auto; border: 0; box-shadow: none; } .no-print { display: none !important; } }

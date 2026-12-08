@@ -20,9 +20,16 @@ RUN set -eux; \
     libfreetype6-dev \
     libicu-dev \
     libjpeg62-turbo-dev \
+    libmagickwand-dev \
     libonig-dev \
+    libpango1.0-dev \
+    libharfbuzz-dev \
+    libfribidi-dev \
+    imagemagick \
     libpng-dev \
     libzip-dev; \
+    pecl install imagick; \
+    docker-php-ext-enable imagick; \
     docker-php-ext-configure gd --with-freetype --with-jpeg; \
     docker-php-ext-install -j"$(nproc)" \
     bcmath \
