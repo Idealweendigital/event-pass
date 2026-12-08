@@ -11,7 +11,19 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('generated_invitations', function (Blueprint $table) {
+        $uniqueColumns = ['invitation_generation_run_id', 'guest_id'];
+
+        if (Schema::hasTable('generated_invitations')) {
+            if (! Schema::hasIndex('generated_invitations', $uniqueColumns, 'unique')) {
+                Schema::table('generated_invitations', function (Blueprint $table) use ($uniqueColumns) {
+                    $table->unique($uniqueColumns, 'gen_inv_run_guest_unique');
+                });
+            }
+
+            return;
+        }
+
+        Schema::create('generated_invitations', function (Blueprint $table) use ($uniqueColumns) {
             $table->id();
             $table->foreignId('invitation_generation_run_id')->constrained()->cascadeOnDelete();
             $table->foreignId('guest_id')->constrained()->cascadeOnDelete();
@@ -21,7 +33,7 @@ return new class extends Migration
             $table->text('error_message')->nullable();
             $table->timestamps();
 
-            $table->unique(['invitation_generation_run_id', 'guest_id']);
+            $table->unique($uniqueColumns, 'gen_inv_run_guest_unique');
             $table->index(['invitation_generation_run_id', 'status']);
         });
     }
