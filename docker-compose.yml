@@ -28,7 +28,7 @@ services:
       QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
       FILESYSTEM_DISK: ${FILESYSTEM_DISK:-local}
       INVITATION_QUEUE: ${INVITATION_QUEUE:-invitation-generation}
-      INVITATION_JOB_TIMEOUT: ${INVITATION_JOB_TIMEOUT:-300}
+      INVITATION_JOB_TIMEOUT: ${INVITATION_JOB_TIMEOUT:-3600}
       EXCEL_CACHE_DRIVER: ${EXCEL_CACHE_DRIVER:-batch}
       EXCEL_CACHE_STORAGE: ${EXCEL_CACHE_STORAGE:-file}
       EXCEL_CACHE_BATCH_MEMORY: ${EXCEL_CACHE_BATCH_MEMORY:-60000}
@@ -52,7 +52,7 @@ services:
       - database
       - --queue=${INVITATION_QUEUE:-invitation-generation}
       - --tries=3
-      - --timeout=${INVITATION_JOB_TIMEOUT:-300}
+      - --timeout=${INVITATION_JOB_TIMEOUT:-3600}
       - --sleep=3
       - --max-time=3600
     environment:
@@ -76,7 +76,7 @@ services:
       QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
       FILESYSTEM_DISK: ${FILESYSTEM_DISK:-local}
       INVITATION_QUEUE: ${INVITATION_QUEUE:-invitation-generation}
-      INVITATION_JOB_TIMEOUT: ${INVITATION_JOB_TIMEOUT:-300}
+      INVITATION_JOB_TIMEOUT: ${INVITATION_JOB_TIMEOUT:-3600}
     volumes:
       - laravel_storage:/var/www/html/storage
     depends_on:
