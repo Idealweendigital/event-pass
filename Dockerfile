@@ -14,6 +14,8 @@ RUN set -eux; \
     'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
     > /etc/apt/sources.list.d/debian.sources
 
+COPY docker/packages/imagick-3.8.1.tgz /tmp/imagick-3.8.1.tgz
+
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
@@ -28,7 +30,12 @@ RUN set -eux; \
     imagemagick \
     libpng-dev \
     libzip-dev; \
-    pecl install imagick; \
+    tar -xzf /tmp/imagick-3.8.1.tgz -C /tmp; \
+    cd /tmp/imagick-3.8.1; \
+    phpize; \
+    ./configure; \
+    make -j"$(nproc)"; \
+    make install; \
     docker-php-ext-enable imagick; \
     docker-php-ext-configure gd --with-freetype --with-jpeg; \
     docker-php-ext-install -j"$(nproc)" \
@@ -39,6 +46,7 @@ RUN set -eux; \
     mbstring \
     pdo_mysql \
     zip; \
+    rm -rf /tmp/imagick-3.8.1 /tmp/imagick-3.8.1.tgz; \
     rm -rf /var/lib/apt/lists/*
 
 COPY docker/php/production.ini /usr/local/etc/php/conf.d/zz-production.ini
