@@ -44,6 +44,7 @@ services:
     build:
       context: .
       target: app
+    user: "www-data"
     restart: unless-stopped
     command:
       - php
