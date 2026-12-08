@@ -4,11 +4,22 @@ const statusElement = document.querySelector('#invitation-generation-status');
 
 if (designForm && editor) {
     const configuration = structuredClone(window.invitationConfiguration || {});
+    const defaultTextSettings = {
+        first_name: { x: 0.5, y: 0.45, font_size: 36, color: '#000000', opacity: 1 },
+        last_name: { x: 0.5, y: 0.55, font_size: 36, color: '#000000', opacity: 1 },
+    };
     const image = editor.querySelector('img');
     const templateInput = designForm.querySelector('#template');
     const previewError = document.querySelector('#invitation-preview-error');
     const elements = Object.fromEntries([...editor.querySelectorAll('[data-element]')].map((element) => [element.dataset.element, element]));
     let previewUrl = null;
+
+    Object.entries(defaultTextSettings).forEach(([name, defaults]) => {
+        configuration[name] = { ...defaults, ...(configuration[name] || {}) };
+        Object.entries(defaults).forEach(([setting, value]) => {
+            configuration[name][setting] ??= value;
+        });
+    });
 
     const getValue = (path) => path.split('.').reduce((value, key) => value?.[key], configuration);
     const setValue = (path, value) => {
