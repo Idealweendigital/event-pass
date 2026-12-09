@@ -12,6 +12,7 @@
         @foreach(['first_name' => 'نام', 'last_name' => 'نام خانوادگی', 'phone' => 'شماره تماس', 'job' => 'شغل'] as $field => $label)
             <div class="col-12 col-sm-6 col-lg-3"><label class="form-label" for="new-{{ $field }}">{{ $label }}</label><input id="new-{{ $field }}" class="form-control" name="{{ $field }}" placeholder="{{ $label }}"></div>
         @endforeach
+        <div class="col-12 col-sm-6 col-lg-3"><label class="form-label" for="new-gender">جنسیت</label><select id="new-gender" class="form-select" name="gender"><option value="">انتخاب نشده</option><option value="male">مرد</option><option value="female">زن</option></select></div>
         <div class="col-12"><button class="btn btn-primary" @disabled($event->status !== 'active')>ثبت مهمان</button>
             @if($event->status !== 'active')<small class="text-danger me-2">رویداد پایان‌یافته است و پذیرش مهمان جدید امکان‌پذیر نیست.</small>@endif
         </div>
@@ -26,20 +27,20 @@
 </form>
 <section class="card">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 px-md-4 pt-3"><h2 class="h5 mb-0">فهرست مهمانان</h2><span class="small text-secondary">{{ $guests->total() }} مهمان</span></div>
-    <div class="table-responsive mt-2"><table class="table align-middle"><thead><tr><th scope="col">ردیف</th><th scope="col">نام</th><th scope="col">نام خانوادگی</th><th scope="col">شماره تماس</th><th scope="col">شغل</th><th scope="col">حضور</th><th scope="col">اپراتور پذیرش</th><th scope="col">مدیریت</th></tr></thead><tbody>
+    <div class="table-responsive mt-2"><table class="table align-middle"><thead><tr><th scope="col">ردیف</th><th scope="col">نام</th><th scope="col">نام خانوادگی</th><th scope="col">جنسیت</th><th scope="col">شماره تماس</th><th scope="col">شغل</th><th scope="col">حضور</th><th scope="col">اپراتور پذیرش</th><th scope="col">مدیریت</th></tr></thead><tbody>
         @forelse($guests as $guest)
             <tr>
-                <td><span data-persian-number>{{ $guests->firstItem() + $loop->index }}</span></td><td>{{ $guest->first_name }}</td><td>{{ $guest->last_name }}</td><td dir="ltr" class="text-end">{{ $guest->phone }}</td><td>{{ $guest->job }}</td>
+                <td><span data-persian-number>{{ $guests->firstItem() + $loop->index }}</span></td><td>{{ $guest->first_name }}</td><td>{{ $guest->last_name }}</td><td>{{ $guest->gender === 'male' ? 'مرد' : ($guest->gender === 'female' ? 'زن' : '') }}</td><td dir="ltr" class="text-end">{{ $guest->phone }}</td><td>{{ $guest->job }}</td>
                 <td><span class="badge {{ $guest->attendance ? 'text-bg-success' : 'text-bg-secondary' }}">{{ $guest->attendance ? 'حاضر' : 'غایب' }}</span></td>
                 <td>{{ $guest->attendance?->operator?->first_name }} {{ $guest->attendance?->operator?->last_name }}</td>
                 <td><div class="d-flex flex-wrap align-items-center gap-1">
                     <a class="btn btn-sm btn-outline-primary" href="{{ route('admin.guests.qr', [$event, $guest]) }}">کد QR</a>
-                    <details class="d-inline-block"><summary class="btn btn-sm btn-outline-secondary">ویرایش</summary><form class="position-absolute bg-white border rounded shadow p-3" style="z-index:2;min-width:260px" method="post" action="{{ route('admin.guests.update', [$event, $guest]) }}">@csrf @method('put')@foreach(['first_name' => 'نام', 'last_name' => 'نام خانوادگی', 'phone' => 'شماره تماس', 'job' => 'شغل'] as $field => $label)<label class="form-label mt-2">{{ $label }}</label><input class="form-control" name="{{ $field }}" value="{{ $guest->$field }}">@endforeach<button class="btn btn-primary btn-sm mt-3">ذخیره</button></form></details>
+                    <details class="d-inline-block"><summary class="btn btn-sm btn-outline-secondary">ویرایش</summary><form class="position-absolute bg-white border rounded shadow p-3" style="z-index:2;min-width:260px" method="post" action="{{ route('admin.guests.update', [$event, $guest]) }}">@csrf @method('put')@foreach(['first_name' => 'نام', 'last_name' => 'نام خانوادگی', 'phone' => 'شماره تماس', 'job' => 'شغل'] as $field => $label)<label class="form-label mt-2">{{ $label }}</label><input class="form-control" name="{{ $field }}" value="{{ $guest->$field }}">@endforeach<label class="form-label mt-2">جنسیت</label><select class="form-select" name="gender"><option value="">انتخاب نشده</option><option value="male" @selected($guest->gender === 'male')>مرد</option><option value="female" @selected($guest->gender === 'female')>زن</option></select><button class="btn btn-primary btn-sm mt-3">ذخیره</button></form></details>
                     <form method="post" action="{{ route('admin.guests.destroy', [$event, $guest]) }}" onsubmit="return confirm('مهمان حذف شود؟')">@csrf @method('delete')<button class="btn btn-sm btn-outline-danger">حذف</button></form>
                 </div></td>
             </tr>
         @empty
-            <tr><td colspan="8" class="text-center p-4 text-secondary">مهمانی یافت نشد.</td></tr>
+            <tr><td colspan="9" class="text-center p-4 text-secondary">مهمانی یافت نشد.</td></tr>
         @endforelse
     </tbody></table></div>
     <div class="p-3">{{ $guests->onEachSide(1)->links('pagination::bootstrap-5') }}</div>

@@ -14,6 +14,6 @@ class GuestTemplateExport implements FromArray, WithHeadings
 
     public function headings(): array
     {
-        return ['first_name', 'last_name', 'phone', 'job'];
+        return ['first_name', 'last_name', 'gender', 'phone', 'job'];
     }
 }

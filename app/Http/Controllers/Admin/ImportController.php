@@ -64,13 +64,18 @@ class ImportController extends Controller
                     $errors[] = "ردیف {$rowNumber}: مقدار ستون {$field} باید حداکثر ۲۵۵ نویسه باشد.";
                 }
             }
+            $gender = $data['gender'] ?? null;
+            if ($gender !== null && $gender !== '' && (! is_string($gender) || ! in_array($gender, ['male', 'female'], true))) {
+                $errors[] = "ردیف {$rowNumber}: مقدار ستون gender باید male یا female باشد.";
+            }
+            $gender = $gender === '' ? null : $gender;
             if ($phone !== null && isset($batchPhones[$phone])) {
                 $errors[] = "ردیف {$rowNumber}: شماره {$phone} در فایل تکراری است (ردیف {$batchPhones[$phone]}).";
             }
             if ($phone !== null) {
                 $batchPhones[$phone] = $rowNumber;
             }
-            $prepared[] = ['event_id' => $event->id, 'uuid' => (string) Str::uuid(), 'first_name' => $data['first_name'] ?: null, 'last_name' => $data['last_name'] ?: null, 'phone' => $phone, 'job' => $data['job'] ?: null, 'created_at' => now(), 'updated_at' => now()];
+            $prepared[] = ['event_id' => $event->id, 'uuid' => (string) Str::uuid(), 'first_name' => $data['first_name'] ?: null, 'last_name' => $data['last_name'] ?: null, 'gender' => $gender, 'phone' => $phone, 'job' => $data['job'] ?: null, 'created_at' => now(), 'updated_at' => now()];
         }
         if ($batchPhones !== []) {
             $existing = $event->guests()->whereIn('phone', array_keys($batchPhones))->pluck('phone')->all();

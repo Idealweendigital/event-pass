@@ -60,7 +60,7 @@ class GuestController extends Controller
     {
         $phone = $request->input('phone');
         $request->merge(['phone' => is_string($phone) && trim($phone) !== '' ? trim($phone) : $phone]);
-        $data = $request->validate(['first_name' => ['nullable', 'string', 'max:255'], 'last_name' => ['nullable', 'string', 'max:255'], 'phone' => ['nullable', 'string', 'max:255', Rule::unique('guests', 'phone')->where('event_id', $event->id)->ignore($guest?->id)], 'job' => ['nullable', 'string', 'max:255']]);
+        $data = $request->validate(['first_name' => ['nullable', 'string', 'max:255'], 'last_name' => ['nullable', 'string', 'max:255'], 'gender' => ['nullable', Rule::in(['male', 'female'])], 'phone' => ['nullable', 'string', 'max:255', Rule::unique('guests', 'phone')->where('event_id', $event->id)->ignore($guest?->id)], 'job' => ['nullable', 'string', 'max:255']]);
         $data['phone'] = filled($data['phone'] ?? null) ? trim($data['phone']) : null;
 
         return $data;

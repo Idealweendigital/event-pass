@@ -15,7 +15,7 @@ class EventReportExport implements FromQuery, WithHeadings, WithMapping
 
     public function headings(): array
     {
-        return ['first_name', 'last_name', 'phone', 'job', 'attendance_status', 'checked_in_at', 'operator_name'];
+        return ['first_name', 'last_name', 'gender', 'phone', 'job', 'attendance_status', 'checked_in_at', 'operator_name'];
     }
 
     public function query(): HasMany
@@ -31,6 +31,7 @@ class EventReportExport implements FromQuery, WithHeadings, WithMapping
         return [
             $guest->first_name,
             $guest->last_name,
+            $guest->gender,
             $guest->phone,
             $guest->job,
             $guest->attendance ? 'حاضر' : 'غایب',

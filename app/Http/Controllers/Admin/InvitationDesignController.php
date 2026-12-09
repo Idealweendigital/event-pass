@@ -20,7 +20,7 @@ class InvitationDesignController extends Controller
     public function edit(Event $event, InvitationRenderer $renderer): View
     {
         $design = $event->invitationDesign;
-        $configuration = $design?->configuration ?? $this->defaultConfiguration();
+        $configuration = array_replace_recursive($this->defaultConfiguration(), $design?->configuration ?? []);
         $latestRun = $event->invitationGenerationRuns()->latest()->first();
         $rendererError = null;
 
@@ -95,6 +95,21 @@ class InvitationDesignController extends Controller
         return [
             'first_name' => ['x' => 0.5, 'y' => 0.4, 'font_size' => 48, 'color' => '#000000', 'opacity' => 1],
             'last_name' => ['x' => 0.5, 'y' => 0.5, 'font_size' => 48, 'color' => '#000000', 'opacity' => 1],
+            'full_name' => [
+                'enabled' => false,
+                'gender_enabled' => false,
+                'prefix' => '',
+                'suffix' => '',
+                'male_prefix' => '',
+                'male_suffix' => '',
+                'female_prefix' => '',
+                'female_suffix' => '',
+                'x' => 0.5,
+                'y' => 0.45,
+                'font_size' => 48,
+                'color' => '#000000',
+                'opacity' => 1,
+            ],
             'qr' => ['x' => 0.8, 'y' => 0.78, 'width' => 0.15, 'height' => 0.15],
         ];
     }

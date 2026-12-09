@@ -56,8 +56,22 @@ class InvitationRenderer
             $canvas->setImageFormat('png');
             $canvas->setImagePage(0, 0, 0, 0);
 
-            $this->drawText($canvas, (string) ($guest->first_name ?? ''), $configuration['first_name'], $width, $height);
-            $this->drawText($canvas, (string) ($guest->last_name ?? ''), $configuration['last_name'], $width, $height);
+            if ($configuration['full_name']['enabled'] ?? false) {
+                $name = trim((string) ($guest->first_name ?? '').' '.(string) ($guest->last_name ?? ''));
+                $genderSettings = $configuration['full_name']['gender_enabled'] ?? false;
+                $prefix = $genderSettings
+                    ? ($guest->gender === 'male' ? ($configuration['full_name']['male_prefix'] ?? '') : ($guest->gender === 'female' ? ($configuration['full_name']['female_prefix'] ?? '') : ''))
+                    : ($configuration['full_name']['prefix'] ?? '');
+                $suffix = $genderSettings
+                    ? ($guest->gender === 'male' ? ($configuration['full_name']['male_suffix'] ?? '') : ($guest->gender === 'female' ? ($configuration['full_name']['female_suffix'] ?? '') : ''))
+                    : ($configuration['full_name']['suffix'] ?? '');
+                $text = trim(implode(' ', array_filter([$prefix, $name, $suffix], static fn (string $part): bool => $part !== '')));
+
+                $this->drawText($canvas, $text, $configuration['full_name'], $width, $height);
+            } else {
+                $this->drawText($canvas, (string) ($guest->first_name ?? ''), $configuration['first_name'], $width, $height);
+                $this->drawText($canvas, (string) ($guest->last_name ?? ''), $configuration['last_name'], $width, $height);
+            }
             $this->drawQr($canvas, $guest->uuid, $configuration['qr'], $width, $height);
 
             if ($canvas->getImageWidth() !== $width || $canvas->getImageHeight() !== $height) {
@@ -83,15 +97,8 @@ class InvitationRenderer
             return;
         }
 
-        $fontName = pathinfo($this->fontPath(), PATHINFO_FILENAME);
-        $fontStyle = '';
-        if (preg_match('/[-_ ]+(Regular|Normal|Book|Medium|Light|Bold|Italic|Oblique)$/i', $fontName, $matches)) {
-            $fontStyle = $matches[1];
-            $fontName = substr($fontName, 0, -strlen($matches[0]));
-        }
-
         $fontDescription = htmlspecialchars(
-            trim($fontName.' '.$fontStyle.' '.number_format((float) $settings['font_size'], 2, '.', '')),
+            trim((string) config('invitations.font_family').' '.number_format((float) $settings['font_size'], 2, '.', '')),
             ENT_QUOTES | ENT_XML1,
             'UTF-8',
         );

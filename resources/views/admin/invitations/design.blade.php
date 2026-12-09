@@ -9,7 +9,7 @@
 </div>
 
 @if($rendererError)
-    <div class="alert alert-warning" role="alert"><strong>رندر کارت دعوت آماده نیست.</strong><br>{{ $rendererError }}<br><small>در ویندوز باید PHP Imagick و ImageMagick سازگار با Pango/libraqm نصب شود.</small></div>
+    <div class="alert alert-warning" role="alert"><strong>رندر کارت دعوت آماده نیست.</strong><br>{{ $rendererError }}<br><small>در ویندوز باید PHP Imagick و ImageMagick سازگار با Pango نصب شود.</small></div>
 @endif
 
 <form id="invitation-design-form" class="card p-3 p-md-4 mb-3" method="post" enctype="multipart/form-data" action="{{ route('admin.invitations.design.store', $event) }}">
@@ -25,15 +25,21 @@
             <img @if($design) src="{{ route('admin.invitations.template', $event) }}" @endif alt="پیش‌نمایش الگوی کارت دعوت">
             <div class="invitation-element invitation-text-element" data-element="first_name">نام مهمان</div>
             <div class="invitation-element invitation-text-element" data-element="last_name">نام خانوادگی</div>
+            <div class="invitation-element invitation-text-element invitation-full-name-element d-none" data-element="full_name">نام کامل</div>
             <div class="invitation-element invitation-qr-element" data-element="qr">QR</div>
         </div>
         <p id="invitation-preview-error" class="small text-danger d-none" role="alert">پیش‌نمایش تصویر قابل بارگذاری نیست. یک تصویر PNG یا JPEG معتبر انتخاب کنید.</p>
-        <p class="small text-secondary mt-2 mb-0">سه عنصر را روی تصویر بکشید. مختصات نسبت به ابعاد اصلی تصویر ذخیره می‌شوند.</p>
+        <p class="small text-secondary mt-2 mb-0">عناصر را روی تصویر بکشید. مختصات نسبت به ابعاد اصلی تصویر ذخیره می‌شوند.</p>
+    </div>
+
+    <div class="form-check form-switch mt-3">
+        <input id="full-name-enabled" class="form-check-input" type="checkbox" data-setting="full_name.enabled">
+        <label class="form-check-label" for="full-name-enabled">نمایش نام و نام خانوادگی در یک عنصر متنی</label>
     </div>
 
     <div class="row g-3 mt-2">
         @foreach(['first_name' => 'نام', 'last_name' => 'نام خانوادگی'] as $element => $label)
-            <div class="col-12 col-lg-6">
+            <div class="col-12 col-lg-6" data-separate-name-settings>
                 <fieldset class="border rounded p-3 h-100">
                     <legend class="float-none w-auto px-2 fs-6">{{ $label }}</legend>
                     <div class="row g-2">
@@ -44,6 +50,34 @@
                 </fieldset>
             </div>
         @endforeach
+        <div class="col-12 col-lg-6 d-none" data-combined-name-settings>
+            <fieldset class="border rounded p-3 h-100">
+                <legend class="float-none w-auto px-2 fs-6">نام کامل</legend>
+                <div class="row g-2">
+                    <div class="col-6"><label class="form-label" for="full_name-font-size">اندازه قلم</label><input id="full_name-font-size" class="form-control" type="number" min="8" max="400" data-setting="full_name.font_size"></div>
+                    <div class="col-6"><label class="form-label" for="full_name-color">رنگ</label><input id="full_name-color" class="form-control form-control-color w-100" type="color" data-setting="full_name.color"></div>
+                    <div class="col-12"><label class="form-label" for="full_name-opacity">شفافیت</label><input id="full_name-opacity" class="form-range" type="range" min="0" max="1" step="0.01" data-setting="full_name.opacity"></div>
+                    <div class="col-12" data-shared-name-settings>
+                        <div class="row g-2">
+                            <div class="col-12"><label class="form-label" for="full_name-prefix">پیشوند مشترک</label><input id="full_name-prefix" class="form-control" type="text" data-setting="full_name.prefix"></div>
+                            <div class="col-12"><label class="form-label" for="full_name-suffix">پسوند مشترک</label><input id="full_name-suffix" class="form-control" type="text" data-setting="full_name.suffix"></div>
+                        </div>
+                    </div>
+                    <div class="col-12 form-check form-switch mt-2">
+                        <input id="gender-text-enabled" class="form-check-input" type="checkbox" data-setting="full_name.gender_enabled">
+                        <label class="form-check-label" for="gender-text-enabled">استفاده از متن ویژه جنسیت</label>
+                    </div>
+                    <div class="col-12 d-none" data-gender-name-settings>
+                        <div class="row g-2">
+                            <div class="col-6"><label class="form-label" for="full_name-male-prefix">پیشوند مرد</label><input id="full_name-male-prefix" class="form-control" type="text" data-setting="full_name.male_prefix"></div>
+                            <div class="col-6"><label class="form-label" for="full_name-male-suffix">پسوند مرد</label><input id="full_name-male-suffix" class="form-control" type="text" data-setting="full_name.male_suffix"></div>
+                            <div class="col-6"><label class="form-label" for="full_name-female-prefix">پیشوند زن</label><input id="full_name-female-prefix" class="form-control" type="text" data-setting="full_name.female_prefix"></div>
+                            <div class="col-6"><label class="form-label" for="full_name-female-suffix">پسوند زن</label><input id="full_name-female-suffix" class="form-control" type="text" data-setting="full_name.female_suffix"></div>
+                        </div>
+                    </div>
+                </div>
+            </fieldset>
+        </div>
         <div class="col-12 col-lg-6">
             <fieldset class="border rounded p-3 h-100">
                 <legend class="float-none w-auto px-2 fs-6">QR مهمان</legend>
@@ -60,6 +94,9 @@
         <input type="hidden" name="configuration[{{ $element }}][font_size]" data-hidden-setting="{{ $element }}.font_size">
         <input type="hidden" name="configuration[{{ $element }}][color]" data-hidden-setting="{{ $element }}.color">
         <input type="hidden" name="configuration[{{ $element }}][opacity]" data-hidden-setting="{{ $element }}.opacity">
+    @endforeach
+    @foreach(['enabled', 'gender_enabled', 'prefix', 'suffix', 'male_prefix', 'male_suffix', 'female_prefix', 'female_suffix', 'x', 'y', 'font_size', 'color', 'opacity'] as $setting)
+        <input type="hidden" name="configuration[full_name][{{ $setting }}]" data-hidden-setting="full_name.{{ $setting }}">
     @endforeach
     @foreach(['x', 'y', 'width', 'height'] as $setting)
         <input type="hidden" name="configuration[qr][{{ $setting }}]" data-hidden-setting="qr.{{ $setting }}">

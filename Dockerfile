@@ -27,9 +27,13 @@ RUN set -eux; \
     libpango1.0-dev \
     libharfbuzz-dev \
     libfribidi-dev \
+    fontconfig \
+    fonts-liberation2 \
+    fonts-noto-core \
     imagemagick \
     libpng-dev \
     libzip-dev; \
+    fc-cache -f; \
     tar -xzf /tmp/imagick-3.8.1.tgz -C /tmp; \
     cd /tmp/imagick-3.8.1; \
     phpize; \

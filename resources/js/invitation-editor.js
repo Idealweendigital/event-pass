@@ -7,6 +7,21 @@ if (designForm && editor) {
     const defaultTextSettings = {
         first_name: { x: 0.5, y: 0.45, font_size: 36, color: '#000000', opacity: 1 },
         last_name: { x: 0.5, y: 0.55, font_size: 36, color: '#000000', opacity: 1 },
+        full_name: {
+            enabled: false,
+            gender_enabled: false,
+            prefix: '',
+            suffix: '',
+            male_prefix: '',
+            male_suffix: '',
+            female_prefix: '',
+            female_suffix: '',
+            x: 0.5,
+            y: 0.45,
+            font_size: 36,
+            color: '#000000',
+            opacity: 1,
+        },
     };
     const image = editor.querySelector('img');
     const templateInput = designForm.querySelector('#template');
@@ -30,12 +45,19 @@ if (designForm && editor) {
     };
 
     const clamp = (value) => Math.min(1, Math.max(0, value));
+    const isEnabled = (value) => value === true || value === 1 || value === '1';
     const syncInputs = () => {
         designForm.querySelectorAll('[data-setting]').forEach((input) => {
-            input.value = getValue(input.dataset.setting);
+            const value = getValue(input.dataset.setting);
+            if (input.type === 'checkbox') {
+                input.checked = isEnabled(value);
+            } else {
+                input.value = value ?? '';
+            }
         });
         designForm.querySelectorAll('[data-hidden-setting]').forEach((input) => {
-            input.value = getValue(input.dataset.hiddenSetting);
+            const value = getValue(input.dataset.hiddenSetting);
+            input.value = typeof value === 'boolean' ? Number(value) : (value ?? '');
         });
     };
 
@@ -44,6 +66,26 @@ if (designForm && editor) {
         const originalWidth = Number(editor.dataset.width) || image.naturalWidth;
         const originalHeight = Number(editor.dataset.height) || image.naturalHeight;
         const scale = originalWidth > 0 ? bounds.width / originalWidth : 1;
+        const combinedNameEnabled = isEnabled(configuration.full_name.enabled);
+        const genderTextEnabled = isEnabled(configuration.full_name.gender_enabled);
+        const combinedNamePrefix = genderTextEnabled
+            ? configuration.full_name.male_prefix
+            : configuration.full_name.prefix;
+        const combinedNameSuffix = genderTextEnabled
+            ? configuration.full_name.male_suffix
+            : configuration.full_name.suffix;
+        elements.full_name.textContent = [combinedNamePrefix, 'نام کامل', combinedNameSuffix]
+            .filter((part) => part != null && part !== '')
+            .join(' ');
+        elements.full_name.classList.toggle('d-none', !combinedNameEnabled);
+        elements.first_name.classList.toggle('d-none', combinedNameEnabled);
+        elements.last_name.classList.toggle('d-none', combinedNameEnabled);
+        designForm.querySelectorAll('[data-separate-name-settings]').forEach((element) => {
+            element.classList.toggle('d-none', combinedNameEnabled);
+        });
+        designForm.querySelector('[data-combined-name-settings]').classList.toggle('d-none', !combinedNameEnabled);
+        designForm.querySelector('[data-gender-name-settings]').classList.toggle('d-none', !genderTextEnabled);
+        designForm.querySelector('[data-shared-name-settings]').classList.toggle('d-none', genderTextEnabled);
 
         Object.entries(elements).forEach(([name, element]) => {
             const settings = configuration[name];
@@ -122,8 +164,10 @@ if (designForm && editor) {
 
     designForm.querySelectorAll('[data-setting]').forEach((input) => {
         input.addEventListener('input', () => {
-            const value = input.type === 'color' ? input.value : Number(input.value);
-            setValue(input.dataset.setting, value);
+        const value = input.type === 'checkbox'
+            ? input.checked
+            : (input.type === 'color' || input.type === 'text' ? input.value : Number(input.value));
+        setValue(input.dataset.setting, value);
 
             if (input.dataset.setting === 'qr.width') {
                 setValue('qr.height', value);
