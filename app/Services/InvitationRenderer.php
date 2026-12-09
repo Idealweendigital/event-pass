@@ -98,7 +98,7 @@ class InvitationRenderer
         }
 
         $fontDescription = htmlspecialchars(
-            trim((string) config('invitations.font_family').' '.number_format((float) $settings['font_size'], 2, '.', '')),
+            trim((string) ($settings['font_family'] ?? 'Vazirmatn').' '.number_format((float) $settings['font_size'], 2, '.', '')),
             ENT_QUOTES | ENT_XML1,
             'UTF-8',
         );

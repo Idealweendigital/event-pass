@@ -93,8 +93,8 @@ class InvitationDesignController extends Controller
     private function defaultConfiguration(): array
     {
         return [
-            'first_name' => ['x' => 0.5, 'y' => 0.4, 'font_size' => 48, 'color' => '#000000', 'opacity' => 1],
-            'last_name' => ['x' => 0.5, 'y' => 0.5, 'font_size' => 48, 'color' => '#000000', 'opacity' => 1],
+            'first_name' => ['x' => 0.5, 'y' => 0.4, 'font_size' => 48, 'font_family' => 'Vazirmatn', 'color' => '#000000', 'opacity' => 1],
+            'last_name' => ['x' => 0.5, 'y' => 0.5, 'font_size' => 48, 'font_family' => 'Vazirmatn', 'color' => '#000000', 'opacity' => 1],
             'full_name' => [
                 'enabled' => false,
                 'gender_enabled' => false,
@@ -107,6 +107,7 @@ class InvitationDesignController extends Controller
                 'x' => 0.5,
                 'y' => 0.45,
                 'font_size' => 48,
+                'font_family' => 'Vazirmatn',
                 'color' => '#000000',
                 'opacity' => 1,
             ],

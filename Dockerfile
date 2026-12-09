@@ -1,4 +1,6 @@
 FROM php:8.5-fpm-bookworm AS php-base
+COPY public/fonts/Vazirmatn-Regular.ttf /usr/local/share/fonts/truetype/eventpass/Vazirmatn-Regular.ttf
+
 RUN set -eux; \
     printf '%s\n' \
     'Types: deb' \

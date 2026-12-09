@@ -44,6 +44,7 @@
                     <legend class="float-none w-auto px-2 fs-6">{{ $label }}</legend>
                     <div class="row g-2">
                         <div class="col-6"><label class="form-label" for="{{ $element }}-font-size">اندازه قلم</label><input id="{{ $element }}-font-size" class="form-control" type="number" min="8" max="400" data-setting="{{ $element }}.font_size"></div>
+                        <div class="col-6"><label class="form-label" for="{{ $element }}-font-family">نوع قلم</label><select id="{{ $element }}-font-family" class="form-select" data-setting="{{ $element }}.font_family"><option value="Vazirmatn">Vazirmatn</option><option value="Arial">Arial</option></select></div>
                         <div class="col-6"><label class="form-label" for="{{ $element }}-color">رنگ</label><input id="{{ $element }}-color" class="form-control form-control-color w-100" type="color" data-setting="{{ $element }}.color"></div>
                         <div class="col-12"><label class="form-label" for="{{ $element }}-opacity">شفافیت</label><input id="{{ $element }}-opacity" class="form-range" type="range" min="0" max="1" step="0.01" data-setting="{{ $element }}.opacity"></div>
                     </div>
@@ -55,6 +56,7 @@
                 <legend class="float-none w-auto px-2 fs-6">نام کامل</legend>
                 <div class="row g-2">
                     <div class="col-6"><label class="form-label" for="full_name-font-size">اندازه قلم</label><input id="full_name-font-size" class="form-control" type="number" min="8" max="400" data-setting="full_name.font_size"></div>
+                    <div class="col-6"><label class="form-label" for="full_name-font-family">نوع قلم</label><select id="full_name-font-family" class="form-select" data-setting="full_name.font_family"><option value="Vazirmatn">Vazirmatn</option><option value="Arial">Arial</option></select></div>
                     <div class="col-6"><label class="form-label" for="full_name-color">رنگ</label><input id="full_name-color" class="form-control form-control-color w-100" type="color" data-setting="full_name.color"></div>
                     <div class="col-12"><label class="form-label" for="full_name-opacity">شفافیت</label><input id="full_name-opacity" class="form-range" type="range" min="0" max="1" step="0.01" data-setting="full_name.opacity"></div>
                     <div class="col-12" data-shared-name-settings>
@@ -92,10 +94,11 @@
         <input type="hidden" name="configuration[{{ $element }}][x]" data-hidden-setting="{{ $element }}.x">
         <input type="hidden" name="configuration[{{ $element }}][y]" data-hidden-setting="{{ $element }}.y">
         <input type="hidden" name="configuration[{{ $element }}][font_size]" data-hidden-setting="{{ $element }}.font_size">
+        <input type="hidden" name="configuration[{{ $element }}][font_family]" data-hidden-setting="{{ $element }}.font_family">
         <input type="hidden" name="configuration[{{ $element }}][color]" data-hidden-setting="{{ $element }}.color">
         <input type="hidden" name="configuration[{{ $element }}][opacity]" data-hidden-setting="{{ $element }}.opacity">
     @endforeach
-    @foreach(['enabled', 'gender_enabled', 'prefix', 'suffix', 'male_prefix', 'male_suffix', 'female_prefix', 'female_suffix', 'x', 'y', 'font_size', 'color', 'opacity'] as $setting)
+    @foreach(['enabled', 'gender_enabled', 'prefix', 'suffix', 'male_prefix', 'male_suffix', 'female_prefix', 'female_suffix', 'x', 'y', 'font_size', 'font_family', 'color', 'opacity'] as $setting)
         <input type="hidden" name="configuration[full_name][{{ $setting }}]" data-hidden-setting="full_name.{{ $setting }}">
     @endforeach
     @foreach(['x', 'y', 'width', 'height'] as $setting)

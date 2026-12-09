@@ -5,8 +5,8 @@ const statusElement = document.querySelector('#invitation-generation-status');
 if (designForm && editor) {
     const configuration = structuredClone(window.invitationConfiguration || {});
     const defaultTextSettings = {
-        first_name: { x: 0.5, y: 0.45, font_size: 36, color: '#000000', opacity: 1 },
-        last_name: { x: 0.5, y: 0.55, font_size: 36, color: '#000000', opacity: 1 },
+        first_name: { x: 0.5, y: 0.45, font_size: 36, font_family: 'Vazirmatn', color: '#000000', opacity: 1 },
+        last_name: { x: 0.5, y: 0.55, font_size: 36, font_family: 'Vazirmatn', color: '#000000', opacity: 1 },
         full_name: {
             enabled: false,
             gender_enabled: false,
@@ -19,6 +19,7 @@ if (designForm && editor) {
             x: 0.5,
             y: 0.45,
             font_size: 36,
+            font_family: 'Vazirmatn',
             color: '#000000',
             opacity: 1,
         },
@@ -97,6 +98,7 @@ if (designForm && editor) {
                 element.style.height = `${qrSize}px`;
             } else {
                 element.style.fontSize = `${settings.font_size * scale}px`;
+                element.style.fontFamily = settings.font_family;
                 element.style.color = settings.color;
                 element.style.opacity = settings.opacity;
             }
