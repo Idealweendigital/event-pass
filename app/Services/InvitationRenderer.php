@@ -120,10 +120,10 @@ class InvitationRenderer
             $textImage->setOption('direction', 'right-to-left');
             $textImage->setOption('pango:language', 'fa');
             $textImage->setOption('pango:auto-dir', 'true');
-            $textImage->setOption('pango:align', 'center');
+            $textImage->setOption('pango:align', 'right');
             $textImage->readImage('pango:'.$markup);
 
-            $x = (int) round(((float) $settings['x'] * $width) - ($textImage->getImageWidth() / 2));
+            $x = (int) round(((float) $settings['x'] * $width) - $textImage->getImageWidth());
             $y = (int) round(((float) $settings['y'] * $height) - ($textImage->getImageHeight() / 2));
             if (! $canvas->compositeImage($textImage, constant('Imagick::COMPOSITE_OVER'), $x, $y)) {
                 throw new RuntimeException('Unable to draw a guest name on the invitation.');
