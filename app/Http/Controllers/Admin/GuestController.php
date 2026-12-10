@@ -5,12 +5,16 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Models\Guest;
+use App\Services\InvitationRenderer;
 use chillerlan\QRCode\QRCode;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use RuntimeException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Throwable;
 
 class GuestController extends Controller
 {
@@ -20,8 +24,9 @@ class GuestController extends Controller
             $term = $request->string('q')->toString();
             $query->where(fn ($q) => $q->where('first_name', 'like', "%{$term}%")->orWhere('last_name', 'like', "%{$term}%")->orWhere('phone', 'like', "%{$term}%"));
         })->when($request->input('status') === 'present', fn ($q) => $q->has('attendance'))->when($request->input('status') === 'absent', fn ($q) => $q->doesntHave('attendance'))->orderBy('id')->paginate(25)->withQueryString();
+        $hasInvitationDesign = $event->invitationDesign !== null;
 
-        return view('admin.guests.index', compact('event', 'guests'));
+        return view('admin.guests.index', compact('event', 'guests', 'hasInvitationDesign'));
     }
 
     public function store(Request $request, Event $event): RedirectResponse
@@ -54,6 +59,37 @@ class GuestController extends Controller
         $qr = (new QRCode)->render($guest->uuid);
 
         return view('admin.guests.qr', compact('event', 'guest', 'qr'));
+    }
+
+    public function invitation(Event $event, Guest $guest, InvitationRenderer $renderer): BinaryFileResponse
+    {
+        abort_unless($guest->event_id === $event->id, 404);
+        $design = $event->invitationDesign;
+        abort_unless($design !== null, 404);
+
+        $outputPath = tempnam(sys_get_temp_dir(), 'event-invitation-');
+        if ($outputPath === false) {
+            throw new RuntimeException('Unable to create a temporary invitation image file.');
+        }
+
+        try {
+            $renderer->render($design, $guest, $outputPath);
+        } catch (Throwable $exception) {
+            if (is_file($outputPath)) {
+                unlink($outputPath);
+            }
+
+            throw $exception;
+        }
+
+        $response = response()->file($outputPath, [
+            'Content-Type' => 'image/png',
+            'Content-Disposition' => 'inline; filename="invitation-'.$guest->uuid.'.png"',
+        ]);
+        $response->deleteFileAfterSend(true);
+        $response->headers->set('Cache-Control', 'private, no-store, max-age=0');
+
+        return $response;
     }
 
     private function validated(Request $request, Event $event, ?Guest $guest = null): array

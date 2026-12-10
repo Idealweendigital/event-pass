@@ -25,6 +25,7 @@ Route::middleware('auth')->group(function () {
         Route::put('/events/{event}/guests/{guest}', [GuestController::class, 'update'])->name('guests.update');
         Route::delete('/events/{event}/guests/{guest}', [GuestController::class, 'destroy'])->name('guests.destroy');
         Route::get('/events/{event}/guests/{guest}/qr', [GuestController::class, 'qr'])->name('guests.qr');
+        Route::get('/events/{event}/guests/{guest}/invitation', [GuestController::class, 'invitation'])->name('guests.invitation');
         Route::get('/events/{event}/invitations/design', [InvitationDesignController::class, 'edit'])->name('invitations.design.edit');
         Route::post('/events/{event}/invitations/design', [InvitationDesignController::class, 'store'])->name('invitations.design.store');
         Route::get('/events/{event}/invitations/template', [InvitationDesignController::class, 'template'])->name('invitations.template');
