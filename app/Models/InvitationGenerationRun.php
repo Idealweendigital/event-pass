@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['event_id', 'event_invitation_design_id', 'template_path', 'template_width', 'template_height', 'configuration', 'batch_id', 'status', 'total_guests', 'completed_guests', 'failed_guests', 'zip_path', 'error_message', 'finalization_started_at'])]
 class InvitationGenerationRun extends Model
 {
+    public const ACTIVE_STATUSES = ['pending', 'running', 'finalizing'];
+
     protected function casts(): array
     {
         return [

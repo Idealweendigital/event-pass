@@ -1,0 +1,665 @@
+﻿diff --git a/app/Http/Controllers/Admin/InvitationDesignController.php b/app/Http/Controllers/Admin/InvitationDesignController.php
+index 6818d7c..62ed624 100644
+--- a/app/Http/Controllers/Admin/InvitationDesignController.php
++++ b/app/Http/Controllers/Admin/InvitationDesignController.php
+@@ -6,6 +6,7 @@
+ use App\Http\Requests\Admin\StoreInvitationDesignRequest;
+ use App\Models\Event;
+ use App\Models\EventInvitationDesign;
++use App\Models\InvitationGenerationRun;
+ use App\Services\InvitationRenderer;
+ use Illuminate\Http\RedirectResponse;
+ use Illuminate\Support\Facades\Storage;
+@@ -22,6 +23,14 @@ public function edit(Event $event, InvitationRenderer $renderer): View
+         $design = $event->invitationDesign;
+         $configuration = array_replace_recursive($this->defaultConfiguration(), $design?->configuration ?? []);
+         $latestRun = $event->invitationGenerationRuns()->latest()->first();
++        $activeRun = $event->invitationGenerationRuns()
++            ->whereIn('status', InvitationGenerationRun::ACTIVE_STATUSES)
++            ->latest()
++            ->first();
++        $otherEventActiveRunCount = InvitationGenerationRun::query()
++            ->where('event_id', '!=', $event->id)
++            ->whereIn('status', InvitationGenerationRun::ACTIVE_STATUSES)
++            ->count();
+         $rendererError = null;
+ 
+         try {
+@@ -30,7 +39,7 @@ public function edit(Event $event, InvitationRenderer $renderer): View
+             $rendererError = $exception->getMessage();
+         }
+ 
+-        return view('admin.invitations.design', compact('event', 'design', 'configuration', 'rendererError', 'latestRun'));
++        return view('admin.invitations.design', compact('event', 'design', 'configuration', 'rendererError', 'latestRun', 'activeRun', 'otherEventActiveRunCount'));
+     }
+ 
+     public function store(StoreInvitationDesignRequest $request, Event $event): RedirectResponse
+diff --git a/app/Http/Controllers/Admin/InvitationGenerationController.php b/app/Http/Controllers/Admin/InvitationGenerationController.php
+index bf22d5a..28de503 100644
+--- a/app/Http/Controllers/Admin/InvitationGenerationController.php
++++ b/app/Http/Controllers/Admin/InvitationGenerationController.php
+@@ -8,13 +8,16 @@
+ use App\Models\Event;
+ use App\Models\GeneratedInvitation;
+ use App\Models\InvitationGenerationRun;
++use App\Services\InvitationGenerationFileLock;
+ use Illuminate\Bus\Batch;
+ use Illuminate\Http\JsonResponse;
+ use Illuminate\Http\RedirectResponse;
+ use Illuminate\Support\Facades\Bus;
++use Illuminate\Support\Facades\DB;
+ use Illuminate\Support\Facades\Log;
+ use Illuminate\Support\Facades\Storage;
+ use Illuminate\View\View;
++use RuntimeException;
+ use Symfony\Component\HttpFoundation\StreamedResponse;
+ use Throwable;
+ 
+@@ -25,58 +28,138 @@ public function start(Event $event): RedirectResponse
+         $design = $event->invitationDesign;
+         abort_unless($design !== null, 422, '╪º╪¿╪¬╪»╪º ╪º┘ä┌»┘ê█î ┌⌐╪º╪▒╪¬ ╪»╪╣┘ê╪¬ ╪▒╪º ╪░╪«█î╪▒┘ç ┌⌐┘å█î╪».');
+ 
+-        $guestIds = $event->guests()->orderBy('id')->pluck('id');
+-        $run = InvitationGenerationRun::create([
+-            'event_id' => $event->id,
+-            'event_invitation_design_id' => $design->id,
+-            'template_path' => $design->template_path,
+-            'template_width' => $design->template_width,
+-            'template_height' => $design->template_height,
+-            'configuration' => $design->configuration,
+-            'status' => 'pending',
+-            'total_guests' => $guestIds->count(),
+-        ]);
+-
+-        $event->guests()->whereKey($guestIds)->select(['id', 'uuid'])->orderBy('id')->chunkById(200, function ($guests) use ($run): void {
+-            GeneratedInvitation::insert($guests->map(fn ($guest): array => [
+-                'invitation_generation_run_id' => $run->id,
+-                'guest_id' => $guest->id,
+-                'guest_uuid' => $guest->uuid,
++        $dispatchException = null;
++        $run = DB::transaction(function () use ($event, $design, &$dispatchException): ?InvitationGenerationRun {
++            Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
++
++            $activeRun = InvitationGenerationRun::query()
++                ->where('event_id', $event->id)
++                ->whereIn('status', InvitationGenerationRun::ACTIVE_STATUSES)
++                ->lockForUpdate()
++                ->first();
++
++            if ($activeRun !== null) {
++                return null;
++            }
++
++            $guestIds = $event->guests()->orderBy('id')->pluck('id');
++            $run = InvitationGenerationRun::create([
++                'event_id' => $event->id,
++                'event_invitation_design_id' => $design->id,
++                'template_path' => $design->template_path,
++                'template_width' => $design->template_width,
++                'template_height' => $design->template_height,
++                'configuration' => $design->configuration,
+                 'status' => 'pending',
+-                'created_at' => now(),
+-                'updated_at' => now(),
+-            ])->all());
+-        });
++                'total_guests' => $guestIds->count(),
++            ]);
++
++            $event->guests()->whereKey($guestIds)->select(['id', 'uuid'])->orderBy('id')->chunkById(200, function ($guests) use ($run): void {
++                GeneratedInvitation::insert($guests->map(fn ($guest): array => [
++                    'invitation_generation_run_id' => $run->id,
++                    'guest_id' => $guest->id,
++                    'guest_uuid' => $guest->uuid,
++                    'status' => 'pending',
++                    'created_at' => now(),
++                    'updated_at' => now(),
++                ])->all());
++            });
++
++            $run->update(['status' => 'running']);
++            $jobs = $guestIds->map(fn (int $guestId): RenderGuestInvitation => new RenderGuestInvitation($run->id, $guestId))->all();
++
++            try {
++                if ($jobs === []) {
++                    $this->dispatchFinalizer($run);
+ 
+-        $jobs = $guestIds->map(fn (int $guestId): RenderGuestInvitation => new RenderGuestInvitation($run->id, $guestId))->all();
+-        $run->update(['status' => 'running']);
++                    return $run;
++                }
++
++                $batch = Bus::batch($jobs)
++                    ->name('Invitation generation: '.$event->name)
++                    ->onConnection('database')
++                    ->onQueue((string) config('invitations.queue'))
++                    ->then(function (Batch $batch) use ($run): void {
++                        $this->dispatchFinalizer($run);
++                    })
++                    ->catch(function (Batch $batch, Throwable $exception) use ($run): void {
++                        $this->markRunFailed($run->id, $exception->getMessage());
++                    })
++                    ->dispatch();
++
++                $run->update(['batch_id' => $batch->id]);
++            } catch (Throwable $exception) {
++                $run->update(['status' => 'failed', 'error_message' => $exception->getMessage()]);
++                $dispatchException = $exception;
++            }
++
++            return $run;
++        });
+ 
+-        if ($jobs === []) {
+-            $this->dispatchFinalizer($run);
++        if ($dispatchException !== null) {
++            throw $dispatchException;
++        }
+ 
+-            return back()->with('success', '╪¬┘ê┘ä█î╪» ┌⌐╪º╪▒╪¬ΓÇî┘ç╪º█î ╪»╪╣┘ê╪¬ ╪»╪▒ ╪╡┘ü ┘é╪▒╪º╪▒ ┌»╪▒┘ü╪¬.');
++        if ($run === null) {
++            return back()->withErrors(['generation' => '╪¬┘ê┘ä█î╪» ┌⌐╪º╪▒╪¬ ╪»╪╣┘ê╪¬ ╪¿╪▒╪º█î ╪º█î┘å ╪▒┘ê█î╪»╪º╪» ╪º╪▓ ┘é╪¿┘ä ╪»╪▒ ╪¡╪º┘ä ╪º┘å╪¼╪º┘à ╪º╪│╪¬.']);
+         }
+ 
+-        try {
+-            $batch = Bus::batch($jobs)
+-                ->name('Invitation generation: '.$event->name)
+-                ->onConnection('database')
+-                ->onQueue((string) config('invitations.queue'))
+-                ->then(function (Batch $batch) use ($run): void {
+-                    $this->dispatchFinalizer($run);
+-                })
+-                ->catch(function (Batch $batch, Throwable $exception) use ($run): void {
+-                    $run->update(['status' => 'failed', 'error_message' => $exception->getMessage()]);
+-                })
+-                ->dispatch();
++        return back()->with('success', '╪¬┘ê┘ä█î╪» ┌⌐╪º╪▒╪¬ΓÇî┘ç╪º█î ╪»╪╣┘ê╪¬ ╪»╪▒ ╪╡┘ü ┘é╪▒╪º╪▒ ┌»╪▒┘ü╪¬.');
++    }
+ 
+-            $run->update(['batch_id' => $batch->id]);
+-        } catch (Throwable $exception) {
+-            $run->update(['status' => 'failed', 'error_message' => $exception->getMessage()]);
+-            throw $exception;
++    public function cancel(Event $event, InvitationGenerationRun $run, InvitationGenerationFileLock $fileLock): RedirectResponse
++    {
++        abort_unless($run->event_id === $event->id, 404);
++        $requestedWhileActive = in_array($run->status, InvitationGenerationRun::ACTIVE_STATUSES, true);
++
++        $canCancel = DB::transaction(function () use ($run, $requestedWhileActive): bool {
++            $lockedRun = InvitationGenerationRun::query()->whereKey($run->id)->lockForUpdate()->firstOrFail();
++
++            if ($lockedRun->status === 'cancelled') {
++                return true;
++            }
++
++            if (! in_array($lockedRun->status, InvitationGenerationRun::ACTIVE_STATUSES, true)
++                && ! ($requestedWhileActive && $lockedRun->status === 'completed')) {
++                return false;
++            }
++
++            $lockedRun->update(['status' => 'cancelled', 'zip_path' => null, 'error_message' => null]);
++
++            return true;
++        });
++
++        if (! $canCancel) {
++            return back()->withErrors(['generation' => '╪º█î┘å ╪¬┘ê┘ä█î╪» ╪»█î┌»╪▒ ╪»╪▒ ╪¡╪º┘ä ╪º┘å╪¼╪º┘à ┘å█î╪│╪¬.']);
+         }
+ 
+-        return back()->with('success', '╪¬┘ê┘ä█î╪» ┌⌐╪º╪▒╪¬ΓÇî┘ç╪º█î ╪»╪╣┘ê╪¬ ╪»╪▒ ╪╡┘ü ┘é╪▒╪º╪▒ ┌»╪▒┘ü╪¬.');
++        $run->refresh();
++        $fileLock->withExclusiveLock($run->id, function () use ($run): void {
++            if ($run->batch_id !== null) {
++                Bus::findBatch($run->batch_id)?->cancel();
++            }
++
++            $queueConnection = config('queue.connections.database.connection');
++            DB::connection($queueConnection)->table(config('queue.connections.database.table'))
++                ->where('queue', config('invitations.queue'))
++                ->where(function ($query) use ($run): void {
++                    if ($run->batch_id !== null) {
++                        $query->where('payload', 'like', '%'.$run->batch_id.'%');
++                    }
++
++                    $query->orWhere('payload', 'like', '%invitation-finalizer-run-'.$run->id.'-end%');
++                })
++                ->delete();
++
++            $runDirectory = sprintf('events/%d/invitation-runs/%d', $run->event_id, $run->id);
++            $disk = Storage::disk('local');
++            if ($disk->directoryExists($runDirectory) && ! $disk->deleteDirectory($runDirectory)) {
++                throw new RuntimeException('Unable to remove the cancelled invitation files.');
++            }
++            $run->invitations()->delete();
++        });
++
++        return back()->with('success', '╪¬┘ê┘ä█î╪» ┌⌐╪º╪▒╪¬ ╪»╪╣┘ê╪¬ ┘ä╪║┘ê ╪┤╪» ┘ê ┘ü╪º█î┘äΓÇî┘ç╪º█î ╪º█î┘å ╪º╪¼╪▒╪º ╪¡╪░┘ü ╪┤╪»┘å╪».');
+     }
+ 
+     public function status(Event $event, InvitationGenerationRun $run): JsonResponse
+@@ -132,11 +215,26 @@ public function latest(Event $event): View
+ 
+     private function dispatchFinalizer(InvitationGenerationRun $run): void
+     {
++        if (! InvitationGenerationRun::query()
++            ->whereKey($run->id)
++            ->whereIn('status', InvitationGenerationRun::ACTIVE_STATUSES)
++            ->exists()) {
++            return;
++        }
++
+         try {
+             FinalizeInvitationZip::dispatch($run->id);
+         } catch (Throwable $exception) {
+-            $run->update(['status' => 'failed', 'error_message' => $exception->getMessage()]);
++            $this->markRunFailed($run->id, $exception->getMessage());
+             throw $exception;
+         }
+     }
++
++    private function markRunFailed(int $runId, string $errorMessage): void
++    {
++        InvitationGenerationRun::query()
++            ->whereKey($runId)
++            ->whereIn('status', InvitationGenerationRun::ACTIVE_STATUSES)
++            ->update(['status' => 'failed', 'error_message' => $errorMessage]);
++    }
+ }
+diff --git a/app/Jobs/FinalizeInvitationZip.php b/app/Jobs/FinalizeInvitationZip.php
+index 97e3654..36b7ed6 100644
+--- a/app/Jobs/FinalizeInvitationZip.php
++++ b/app/Jobs/FinalizeInvitationZip.php
+@@ -9,6 +9,7 @@
+ use Illuminate\Foundation\Bus\Dispatchable;
+ use Illuminate\Queue\InteractsWithQueue;
+ use Illuminate\Queue\SerializesModels;
++use Illuminate\Support\Facades\DB;
+ use Illuminate\Support\Facades\Storage;
+ use RuntimeException;
+ use Throwable;
+@@ -21,34 +22,51 @@ class FinalizeInvitationZip implements ShouldQueue
+ 
+     public int $timeout = 300;
+ 
++    public string $runMarker;
++
+     public function __construct(public int $runId)
+     {
++        $this->runMarker = 'invitation-finalizer-run-'.$runId.'-end';
+         $this->onConnection('database');
+         $this->onQueue((string) config('invitations.queue'));
++        $this->afterCommit();
+     }
+ 
+     public function handle(InvitationZipService $zipService): void
+     {
+-        $run = InvitationGenerationRun::query()->findOrFail($this->runId);
++        DB::transaction(function () use ($zipService): void {
++            $run = InvitationGenerationRun::query()->whereKey($this->runId)->lockForUpdate()->firstOrFail();
++
++            if ($run->status === 'cancelled') {
++                return;
++            }
+ 
+-        if ($run->status === 'completed' && $run->zip_path !== null && Storage::disk('local')->exists($run->zip_path)) {
+-            return;
+-        }
++            if ($run->status === 'completed' && $run->zip_path !== null && Storage::disk('local')->exists($run->zip_path)) {
++                return;
++            }
+ 
+-        if ($run->status === 'failed' || $run->completed_guests !== $run->total_guests || $run->invitations()->where('status', '!=', 'completed')->exists()) {
+-            throw new RuntimeException('The invitation ZIP cannot be finalized before every guest invitation succeeds.');
+-        }
++            if ($run->status === 'failed' || $run->completed_guests !== $run->total_guests || $run->invitations()->where('status', '!=', 'completed')->exists()) {
++                throw new RuntimeException('The invitation ZIP cannot be finalized before every guest invitation succeeds.');
++            }
+ 
+-        $run->update(['status' => 'finalizing', 'finalization_started_at' => now()]);
+-        $zipPath = $zipService->create($run);
+-        $run->update(['status' => 'completed', 'zip_path' => $zipPath]);
++            $run->update(['status' => 'finalizing', 'finalization_started_at' => now()]);
++            $zipPath = $zipService->create($run);
++            $run->update(['status' => 'completed', 'zip_path' => $zipPath]);
++        });
+     }
+ 
+     public function failed(Throwable $exception): void
+     {
+-        InvitationGenerationRun::query()->whereKey($this->runId)->update([
+-            'status' => 'failed',
+-            'error_message' => $exception->getMessage(),
+-        ]);
++        DB::transaction(function () use ($exception): void {
++            $run = InvitationGenerationRun::query()->whereKey($this->runId)->lockForUpdate()->first();
++            if ($run === null || ! in_array($run->status, InvitationGenerationRun::ACTIVE_STATUSES, true)) {
++                return;
++            }
++
++            $run->update([
++                'status' => 'failed',
++                'error_message' => $exception->getMessage(),
++            ]);
++        });
+     }
+ }
+diff --git a/app/Jobs/RenderGuestInvitation.php b/app/Jobs/RenderGuestInvitation.php
+index ea4bff1..1b5bfc0 100644
+--- a/app/Jobs/RenderGuestInvitation.php
++++ b/app/Jobs/RenderGuestInvitation.php
+@@ -6,6 +6,7 @@
+ use App\Models\GeneratedInvitation;
+ use App\Models\Guest;
+ use App\Models\InvitationGenerationRun;
++use App\Services\InvitationGenerationFileLock;
+ use App\Services\InvitationRenderer;
+ use Illuminate\Bus\Batchable;
+ use Illuminate\Bus\Queueable;
+@@ -15,6 +16,8 @@
+ use Illuminate\Queue\SerializesModels;
+ use Illuminate\Support\Facades\DB;
+ use Illuminate\Support\Facades\Storage;
++use Illuminate\Support\Str;
++use RuntimeException;
+ use Throwable;
+ 
+ class RenderGuestInvitation implements ShouldQueue
+@@ -28,6 +31,7 @@ class RenderGuestInvitation implements ShouldQueue
+     public function __construct(public int $runId, public int $guestId)
+     {
+         $this->onQueue((string) config('invitations.queue'));
++        $this->afterCommit();
+         $this->timeout = (int) config('invitations.job_timeout');
+     }
+ 
+@@ -36,76 +40,111 @@ public function backoff(): array
+         return [10, 30, 60];
+     }
+ 
+-    public function handle(InvitationRenderer $renderer): void
++    public function handle(InvitationRenderer $renderer, InvitationGenerationFileLock $fileLock): void
+     {
+-        $record = GeneratedInvitation::query()
+-            ->where('invitation_generation_run_id', $this->runId)
+-            ->where('guest_id', $this->guestId)
+-            ->firstOrFail();
+         $disk = Storage::disk('local');
+ 
+-        if ($record->status === 'completed' && $record->file_path !== null && $disk->exists($record->file_path)) {
+-            return;
+-        }
+-
+-        $run = InvitationGenerationRun::query()->findOrFail($this->runId);
+-        $guest = Guest::query()->findOrFail($this->guestId);
+-        $relativePath = sprintf('events/%d/invitation-runs/%d/guests/%s.png', $run->event_id, $run->id, $guest->uuid);
+-        $absolutePath = $disk->path($relativePath);
+-        $design = new EventInvitationDesign([
+-            'template_path' => $run->template_path,
+-            'template_width' => $run->template_width,
+-            'template_height' => $run->template_height,
+-            'configuration' => $run->configuration,
+-        ]);
+-
+-        $disk->makeDirectory(dirname($relativePath));
+-        $claimed = GeneratedInvitation::query()
+-            ->whereKey($record->id)
+-            ->whereNotIn('status', ['completed', 'failed'])
+-            ->update(['status' => 'processing', 'error_message' => null]);
+-        if ($claimed !== 1) {
+-            return;
+-        }
+-
+-        $renderer->render($design, $guest, $absolutePath);
+-
+-        DB::transaction(function () use ($record, $run, $relativePath): void {
+-            $updated = GeneratedInvitation::query()
+-                ->whereKey($record->id)
+-                ->where('status', 'processing')
+-                ->update(['status' => 'completed', 'file_path' => $relativePath]);
+-
+-            if ($updated === 1) {
+-                InvitationGenerationRun::query()->whereKey($run->id)->increment('completed_guests');
++        $fileLock->withSharedLock($this->runId, function () use ($disk, $renderer): void {
++            $claim = DB::transaction(function () use ($disk): ?array {
++                $run = InvitationGenerationRun::query()->whereKey($this->runId)->lockForUpdate()->firstOrFail();
++                if (! in_array($run->status, InvitationGenerationRun::ACTIVE_STATUSES, true)) {
++                    return null;
++                }
++
++                $record = GeneratedInvitation::query()
++                    ->where('invitation_generation_run_id', $this->runId)
++                    ->where('guest_id', $this->guestId)
++                    ->lockForUpdate()
++                    ->firstOrFail();
++
++                if ($record->status === 'completed' && $record->file_path !== null && $disk->exists($record->file_path)) {
++                    return null;
++                }
++
++                $record->update(['status' => 'processing', 'error_message' => null]);
++
++                return ['run' => $run, 'record_id' => $record->id];
++            });
++
++            if ($claim === null) {
++                return;
++            }
++
++            $run = $claim['run'];
++            $guest = Guest::query()->findOrFail($this->guestId);
++            $relativePath = sprintf('events/%d/invitation-runs/%d/guests/%s.png', $run->event_id, $run->id, $guest->uuid);
++            $temporaryPath = $relativePath.'.'.Str::uuid().'.part';
++            $design = new EventInvitationDesign([
++                'template_path' => $run->template_path,
++                'template_width' => $run->template_width,
++                'template_height' => $run->template_height,
++                'configuration' => $run->configuration,
++            ]);
++
++            $disk->makeDirectory(dirname($relativePath));
++
++            try {
++                $renderer->render($design, $guest, $disk->path($temporaryPath));
++
++                $completed = DB::transaction(function () use ($disk, $temporaryPath, $relativePath): bool {
++                    $run = InvitationGenerationRun::query()->whereKey($this->runId)->lockForUpdate()->firstOrFail();
++                    if (! in_array($run->status, InvitationGenerationRun::ACTIVE_STATUSES, true)) {
++                        return false;
++                    }
++
++                    $record = GeneratedInvitation::query()
++                        ->where('invitation_generation_run_id', $this->runId)
++                        ->where('guest_id', $this->guestId)
++                        ->lockForUpdate()
++                        ->first();
++
++                    if ($record === null || $record->status !== 'processing') {
++                        return false;
++                    }
++
++                    if (! $disk->move($temporaryPath, $relativePath)) {
++                        throw new RuntimeException('Unable to save the generated invitation image.');
++                    }
++
++                    $record->update(['status' => 'completed', 'file_path' => $relativePath]);
++                    $run->increment('completed_guests');
++
++                    return true;
++                });
++
++                if (! $completed) {
++                    $disk->delete($temporaryPath);
++                }
++            } catch (Throwable $exception) {
++                $disk->delete($temporaryPath);
++                throw $exception;
+             }
+         });
+     }
+ 
+     public function failed(Throwable $exception): void
+     {
+-        $record = GeneratedInvitation::query()
+-            ->where('invitation_generation_run_id', $this->runId)
+-            ->where('guest_id', $this->guestId)
+-            ->first();
+-
+-        if ($record === null || $record->status === 'completed' || $record->status === 'failed') {
+-            return;
+-        }
+-
+-        DB::transaction(function () use ($record, $exception): void {
+-            $updated = GeneratedInvitation::query()
+-                ->whereKey($record->id)
+-                ->whereNotIn('status', ['completed', 'failed'])
+-                ->update(['status' => 'failed', 'error_message' => $exception->getMessage()]);
+-
+-            if ($updated === 1) {
+-                InvitationGenerationRun::query()->whereKey($this->runId)->update([
+-                    'status' => 'failed',
+-                    'failed_guests' => DB::raw('failed_guests + 1'),
+-                    'error_message' => 'One or more invitations could not be rendered.',
+-                ]);
++        DB::transaction(function () use ($exception): void {
++            $run = InvitationGenerationRun::query()->whereKey($this->runId)->lockForUpdate()->first();
++            if ($run === null || ! in_array($run->status, InvitationGenerationRun::ACTIVE_STATUSES, true)) {
++                return;
+             }
++
++            $record = GeneratedInvitation::query()
++                ->where('invitation_generation_run_id', $this->runId)
++                ->where('guest_id', $this->guestId)
++                ->lockForUpdate()
++                ->first();
++            if ($record === null || in_array($record->status, ['completed', 'failed'], true)) {
++                return;
++            }
++
++            $record->update(['status' => 'failed', 'error_message' => $exception->getMessage()]);
++            $run->increment('failed_guests');
++            $run->update([
++                'status' => 'failed',
++                'error_message' => 'One or more invitations could not be rendered.',
++            ]);
+         });
+     }
+ }
+diff --git a/app/Models/InvitationGenerationRun.php b/app/Models/InvitationGenerationRun.php
+index 75ed981..78bf110 100644
+--- a/app/Models/InvitationGenerationRun.php
++++ b/app/Models/InvitationGenerationRun.php
+@@ -10,6 +10,8 @@
+ #[Fillable(['event_id', 'event_invitation_design_id', 'template_path', 'template_width', 'template_height', 'configuration', 'batch_id', 'status', 'total_guests', 'completed_guests', 'failed_guests', 'zip_path', 'error_message', 'finalization_started_at'])]
+ class InvitationGenerationRun extends Model
+ {
++    public const ACTIVE_STATUSES = ['pending', 'running', 'finalizing'];
++
+     protected function casts(): array
+     {
+         return [
+diff --git a/resources/js/invitation-editor.js b/resources/js/invitation-editor.js
+index d3defe1..d699830 100644
+--- a/resources/js/invitation-editor.js
++++ b/resources/js/invitation-editor.js
+@@ -1,6 +1,21 @@
+ const editor = document.querySelector('#invitation-editor');
+ const designForm = document.querySelector('#invitation-design-form');
+ const statusElement = document.querySelector('#invitation-generation-status');
++const generationForm = document.querySelector('#invitation-generation-form');
++const cancelForm = document.querySelector('#invitation-generation-cancel');
++
++generationForm?.addEventListener('submit', (event) => {
++    if (Number(generationForm.dataset.otherActiveRuns) > 0
++        && !window.confirm('Generation queues are already running for other events. This request may take longer. Continue?')) {
++        event.preventDefault();
++    }
++});
++
++cancelForm?.addEventListener('submit', (event) => {
++    if (!window.confirm('Stopping generation will permanently delete all invitation images generated so far and the ZIP file for this run. This action cannot be undone. Are you sure?')) {
++        event.preventDefault();
++    }
++});
+ 
+ if (designForm && editor) {
+     const configuration = structuredClone(window.invitationConfiguration || {});
+@@ -199,8 +214,20 @@ if (statusElement) {
+         }
+ 
+         const status = await response.json();
+-        statusElement.innerHTML = `<div class="progress mb-2" role="progressbar" aria-valuenow="${status.progress}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width:${status.progress}%">${status.progress}%</div></div><div>${escapeHtml(status.completed)} ╪º╪▓ ${escapeHtml(status.total)} ┌⌐╪º╪▒╪¬ ╪¬┘ê┘ä█î╪» ╪┤╪»┘ç ┬╖ ┘ê╪╢╪╣█î╪¬: ${escapeHtml(status.status)}</div>${status.failed ? `<div class="text-danger mt-2">${escapeHtml(status.failed)} ┌⌐╪º╪▒╪¬ ┘å╪º┘à┘ê┘ü┘é</div>` : ''}${status.error ? `<div class="text-danger mt-2">${escapeHtml(status.error)}</div>` : ''}${status.download_url ? `<a class="btn btn-success btn-sm mt-2" href="${escapeHtml(status.download_url)}">╪»╪º┘å┘ä┘ê╪» ZIP</a>` : ''}`;
+-        return !['completed', 'failed'].includes(status.status);
++        const statusLabels = {
++            pending: '╪»╪▒ ╪╡┘ü',
++            running: '╪»╪▒ ╪¡╪º┘ä ╪¬┘ê┘ä█î╪»',
++            finalizing: '╪»╪▒ ╪¡╪º┘ä ╪│╪º╪«╪¬ ZIP',
++            completed: '╪¬┌⌐┘à█î┘ä ╪┤╪»',
++            failed: '┘å╪º┘à┘ê┘ü┘é',
++            cancelled: '┘ä╪║┘ê ╪┤╪»',
++        };
++        const isActive = ['pending', 'running', 'finalizing'].includes(status.status);
++        if (cancelForm) {
++            cancelForm.hidden = !isActive;
++        }
++        statusElement.innerHTML = `${status.status === 'cancelled' ? '<div class="alert alert-warning">╪¬┘ê┘ä█î╪» ╪º█î┘å ╪º╪¼╪▒╪º ┘ä╪║┘ê ╪┤╪»┘ç ╪º╪│╪¬ ┘ê ╪»█î┌»╪▒ ╪º╪»╪º┘à┘ç ┘å╪«┘ê╪º┘ç╪» █î╪º┘ü╪¬.</div>' : ''}<div class="progress mb-2" role="progressbar" aria-valuenow="${status.progress}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width:${status.progress}%">${status.progress}%</div></div><div>${escapeHtml(status.completed)} ╪º╪▓ ${escapeHtml(status.total)} ┌⌐╪º╪▒╪¬ ╪¬┘ê┘ä█î╪» ╪┤╪»┘ç ┬╖ ┘ê╪╢╪╣█î╪¬: ${escapeHtml(statusLabels[status.status] || status.status)}</div>${status.failed ? `<div class="text-danger mt-2">${escapeHtml(status.failed)} ┌⌐╪º╪▒╪¬ ┘å╪º┘à┘ê┘ü┘é</div>` : ''}${status.error ? `<div class="text-danger mt-2">${escapeHtml(status.error)}</div>` : ''}${status.download_url ? `<a class="btn btn-success btn-sm mt-2" href="${escapeHtml(status.download_url)}">╪»╪º┘å┘ä┘ê╪» ZIP</a>` : ''}`;
++        return isActive;
+     };
+ 
+     const pollStatus = async () => {
+diff --git a/resources/views/admin/invitations/design.blade.php b/resources/views/admin/invitations/design.blade.php
+index 50db637..3a59c7a 100644
+--- a/resources/views/admin/invitations/design.blade.php
++++ b/resources/views/admin/invitations/design.blade.php
+@@ -111,10 +111,20 @@
+     <section class="card p-3 p-md-4">
+         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+             <div><h2 class="h5 mb-1">╪¬┘ê┘ä█î╪» ┌⌐╪º╪▒╪¬ ┘à┘ç┘à╪º┘å╪º┘å</h2><p class="small text-secondary mb-0">╪¿╪▒╪º█î ┘ç╪▒ ┘à┘ç┘à╪º┘å █î┌⌐ PNG ╪¿╪º ╪º╪¿╪╣╪º╪» ╪º╪╡┘ä█î ╪¬╪╡┘ê█î╪▒ ╪¬┘ê┘ä█î╪» ┘ê ╪│┘╛╪│ ZIP ┘à█îΓÇî╪┤┘ê╪».</p></div>
+-            <form method="post" action="{{ route('admin.invitations.generate', $event) }}">@csrf<button class="btn btn-success" @disabled($rendererError)>╪┤╪▒┘ê╪╣ ╪¬┘ê┘ä█î╪»</button></form>
++            <form id="invitation-generation-form" method="post" action="{{ route('admin.invitations.generate', $event) }}" data-other-active-runs="{{ $otherEventActiveRunCount }}">@csrf<button class="btn btn-success" @disabled($rendererError || $activeRun)>╪┤╪▒┘ê╪╣ ╪¬┘ê┘ä█î╪»</button></form>
+         </div>
+-        @if($latestRun)
+-            <div id="invitation-generation-status" class="mt-3" data-status-url="{{ route('admin.invitations.generations.status', [$event, $latestRun]) }}" data-download-url="{{ $latestRun->status === 'completed' ? route('admin.invitations.download', [$event, $latestRun]) : '' }}">╪»╪▒ ╪¡╪º┘ä ╪»╪▒█î╪º┘ü╪¬ ┘ê╪╢╪╣█î╪¬ΓÇª</div>
++        @if($activeRun)
++            <div class="alert alert-info mt-3 mb-0" role="status">╪¬┘ê┘ä█î╪» ┌⌐╪º╪▒╪¬ ╪»╪╣┘ê╪¬ ╪¿╪▒╪º█î ╪º█î┘å ╪▒┘ê█î╪»╪º╪» ╪º╪▓ ┘é╪¿┘ä ╪»╪▒ ╪¡╪º┘ä ╪º┘å╪¼╪º┘à ╪º╪│╪¬.</div>
++        @endif
++        @php($statusRun = $activeRun ?? $latestRun)
++        @if($statusRun)
++            <div id="invitation-generation-status" class="mt-3" data-status-url="{{ route('admin.invitations.generations.status', [$event, $statusRun]) }}" data-download-url="{{ $statusRun->status === 'completed' ? route('admin.invitations.download', [$event, $statusRun]) : '' }}">╪»╪▒ ╪¡╪º┘ä ╪»╪▒█î╪º┘ü╪¬ ┘ê╪╢╪╣█î╪¬ΓÇª</div>
++        @endif
++        @if($activeRun)
++            <form id="invitation-generation-cancel" class="mt-3" method="post" action="{{ route('admin.invitations.generations.cancel', [$event, $activeRun]) }}">
++                @csrf
++                <button class="btn btn-danger" type="submit">Stop Generation</button>
++            </form>
+         @endif
+     </section>
+ @endif
+diff --git a/resources/views/admin/invitations/status.blade.php b/resources/views/admin/invitations/status.blade.php
+index dd9a754..e1e2ae9 100644
+--- a/resources/views/admin/invitations/status.blade.php
++++ b/resources/views/admin/invitations/status.blade.php
+@@ -7,6 +7,12 @@
+ <section class="card p-4">
+     @if($run)
+         <div id="invitation-generation-status" data-status-url="{{ route('admin.invitations.generations.status', [$event, $run]) }}">╪»╪▒ ╪¡╪º┘ä ╪»╪▒█î╪º┘ü╪¬ ┘ê╪╢╪╣█î╪¬ΓÇª</div>
++        @if(in_array($run->status, \App\Models\InvitationGenerationRun::ACTIVE_STATUSES, true))
++            <form id="invitation-generation-cancel" class="mt-3" method="post" action="{{ route('admin.invitations.generations.cancel', [$event, $run]) }}">
++                @csrf
++                <button class="btn btn-danger" type="submit">Stop Generation</button>
++            </form>
++        @endif
+     @else
+         <p class="mb-0 text-secondary">┘ç┘å┘ê╪▓ ╪¬┘ê┘ä█î╪»█î ╪¿╪▒╪º█î ╪º█î┘å ╪▒┘ê█î╪»╪º╪» ╪º┘å╪¼╪º┘à ┘å╪┤╪»┘ç ╪º╪│╪¬.</p>
+     @endif
+diff --git a/routes/web.php b/routes/web.php
+index b1ac48e..c6d8fd6 100644
+--- a/routes/web.php
++++ b/routes/web.php
+@@ -32,6 +32,7 @@
+         Route::post('/events/{event}/invitations/generate', [InvitationGenerationController::class, 'start'])->name('invitations.generate');
+         Route::get('/events/{event}/invitations/generations/latest', [InvitationGenerationController::class, 'latest'])->name('invitations.generations.latest');
+         Route::get('/events/{event}/invitations/generations/{run}/status', [InvitationGenerationController::class, 'status'])->name('invitations.generations.status');
++        Route::post('/events/{event}/invitations/generations/{run}/cancel', [InvitationGenerationController::class, 'cancel'])->name('invitations.generations.cancel');
+         Route::get('/events/{event}/invitations/generations/{run}/download', [InvitationGenerationController::class, 'download'])->name('invitations.download');
+         Route::get('/events/{event}/import', [ImportController::class, 'create'])->name('import.create');
+         Route::post('/events/{event}/import', [ImportController::class, 'store'])->name('import.store');

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreInvitationDesignRequest;
 use App\Models\Event;
 use App\Models\EventInvitationDesign;
+use App\Models\InvitationGenerationRun;
 use App\Services\InvitationRenderer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Storage;
@@ -22,6 +23,14 @@ class InvitationDesignController extends Controller
         $design = $event->invitationDesign;
         $configuration = array_replace_recursive($this->defaultConfiguration(), $design?->configuration ?? []);
         $latestRun = $event->invitationGenerationRuns()->latest()->first();
+        $activeRun = $event->invitationGenerationRuns()
+            ->whereIn('status', InvitationGenerationRun::ACTIVE_STATUSES)
+            ->latest()
+            ->first();
+        $otherEventActiveRunCount = InvitationGenerationRun::query()
+            ->where('event_id', '!=', $event->id)
+            ->whereIn('status', InvitationGenerationRun::ACTIVE_STATUSES)
+            ->count();
         $rendererError = null;
 
         try {
@@ -30,7 +39,7 @@ class InvitationDesignController extends Controller
             $rendererError = $exception->getMessage();
         }
 
-        return view('admin.invitations.design', compact('event', 'design', 'configuration', 'rendererError', 'latestRun'));
+        return view('admin.invitations.design', compact('event', 'design', 'configuration', 'rendererError', 'latestRun', 'activeRun', 'otherEventActiveRunCount'));
     }
 
     public function store(StoreInvitationDesignRequest $request, Event $event): RedirectResponse

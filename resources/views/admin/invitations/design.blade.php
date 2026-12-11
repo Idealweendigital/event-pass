@@ -111,10 +111,20 @@
     <section class="card p-3 p-md-4">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div><h2 class="h5 mb-1">تولید کارت مهمانان</h2><p class="small text-secondary mb-0">برای هر مهمان یک PNG با ابعاد اصلی تصویر تولید و سپس ZIP می‌شود.</p></div>
-            <form method="post" action="{{ route('admin.invitations.generate', $event) }}">@csrf<button class="btn btn-success" @disabled($rendererError)>شروع تولید</button></form>
+            <form id="invitation-generation-form" method="post" action="{{ route('admin.invitations.generate', $event) }}" data-other-active-runs="{{ $otherEventActiveRunCount }}">@csrf<button class="btn btn-success" @disabled($rendererError || $activeRun)>شروع تولید</button></form>
         </div>
-        @if($latestRun)
-            <div id="invitation-generation-status" class="mt-3" data-status-url="{{ route('admin.invitations.generations.status', [$event, $latestRun]) }}" data-download-url="{{ $latestRun->status === 'completed' ? route('admin.invitations.download', [$event, $latestRun]) : '' }}">در حال دریافت وضعیت…</div>
+        @if($activeRun)
+            <div class="alert alert-info mt-3 mb-0" role="status">تولید کارت دعوت برای این رویداد از قبل در حال انجام است.</div>
+        @endif
+        @php($statusRun = $activeRun ?? $latestRun)
+        @if($statusRun)
+            <div id="invitation-generation-status" class="mt-3" data-status-url="{{ route('admin.invitations.generations.status', [$event, $statusRun]) }}" data-download-url="{{ $statusRun->status === 'completed' ? route('admin.invitations.download', [$event, $statusRun]) : '' }}">در حال دریافت وضعیت…</div>
+        @endif
+        @if($activeRun)
+            <form id="invitation-generation-cancel" class="mt-3" method="post" action="{{ route('admin.invitations.generations.cancel', [$event, $activeRun]) }}">
+                @csrf
+                <button class="btn btn-danger" type="submit">Stop Generation</button>
+            </form>
         @endif
     </section>
 @endif

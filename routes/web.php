@@ -32,6 +32,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/events/{event}/invitations/generate', [InvitationGenerationController::class, 'start'])->name('invitations.generate');
         Route::get('/events/{event}/invitations/generations/latest', [InvitationGenerationController::class, 'latest'])->name('invitations.generations.latest');
         Route::get('/events/{event}/invitations/generations/{run}/status', [InvitationGenerationController::class, 'status'])->name('invitations.generations.status');
+        Route::post('/events/{event}/invitations/generations/{run}/cancel', [InvitationGenerationController::class, 'cancel'])->name('invitations.generations.cancel');
         Route::get('/events/{event}/invitations/generations/{run}/download', [InvitationGenerationController::class, 'download'])->name('invitations.download');
         Route::get('/events/{event}/import', [ImportController::class, 'create'])->name('import.create');
         Route::post('/events/{event}/import', [ImportController::class, 'store'])->name('import.store');

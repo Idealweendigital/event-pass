@@ -1,6 +1,21 @@
 const editor = document.querySelector('#invitation-editor');
 const designForm = document.querySelector('#invitation-design-form');
 const statusElement = document.querySelector('#invitation-generation-status');
+const generationForm = document.querySelector('#invitation-generation-form');
+const cancelForm = document.querySelector('#invitation-generation-cancel');
+
+generationForm?.addEventListener('submit', (event) => {
+    if (Number(generationForm.dataset.otherActiveRuns) > 0
+        && !window.confirm('Generation queues are already running for other events. This request may take longer. Continue?')) {
+        event.preventDefault();
+    }
+});
+
+cancelForm?.addEventListener('submit', (event) => {
+    if (!window.confirm('Stopping generation will permanently delete all invitation images generated so far and the ZIP file for this run. This action cannot be undone. Are you sure?')) {
+        event.preventDefault();
+    }
+});
 
 if (designForm && editor) {
     const configuration = structuredClone(window.invitationConfiguration || {});
@@ -199,8 +214,20 @@ if (statusElement) {
         }
 
         const status = await response.json();
-        statusElement.innerHTML = `<div class="progress mb-2" role="progressbar" aria-valuenow="${status.progress}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width:${status.progress}%">${status.progress}%</div></div><div>${escapeHtml(status.completed)} از ${escapeHtml(status.total)} کارت تولید شده · وضعیت: ${escapeHtml(status.status)}</div>${status.failed ? `<div class="text-danger mt-2">${escapeHtml(status.failed)} کارت ناموفق</div>` : ''}${status.error ? `<div class="text-danger mt-2">${escapeHtml(status.error)}</div>` : ''}${status.download_url ? `<a class="btn btn-success btn-sm mt-2" href="${escapeHtml(status.download_url)}">دانلود ZIP</a>` : ''}`;
-        return !['completed', 'failed'].includes(status.status);
+        const statusLabels = {
+            pending: 'در صف',
+            running: 'در حال تولید',
+            finalizing: 'در حال ساخت ZIP',
+            completed: 'تکمیل شد',
+            failed: 'ناموفق',
+            cancelled: 'لغو شد',
+        };
+        const isActive = ['pending', 'running', 'finalizing'].includes(status.status);
+        if (cancelForm) {
+            cancelForm.hidden = !isActive;
+        }
+        statusElement.innerHTML = `${status.status === 'cancelled' ? '<div class="alert alert-warning">تولید این اجرا لغو شده است و دیگر ادامه نخواهد یافت.</div>' : ''}<div class="progress mb-2" role="progressbar" aria-valuenow="${status.progress}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width:${status.progress}%">${status.progress}%</div></div><div>${escapeHtml(status.completed)} از ${escapeHtml(status.total)} کارت تولید شده · وضعیت: ${escapeHtml(statusLabels[status.status] || status.status)}</div>${status.failed ? `<div class="text-danger mt-2">${escapeHtml(status.failed)} کارت ناموفق</div>` : ''}${status.error ? `<div class="text-danger mt-2">${escapeHtml(status.error)}</div>` : ''}${status.download_url ? `<a class="btn btn-success btn-sm mt-2" href="${escapeHtml(status.download_url)}">دانلود ZIP</a>` : ''}`;
+        return isActive;
     };
 
     const pollStatus = async () => {

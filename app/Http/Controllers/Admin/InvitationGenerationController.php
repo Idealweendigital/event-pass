@@ -8,13 +8,16 @@ use App\Jobs\RenderGuestInvitation;
 use App\Models\Event;
 use App\Models\GeneratedInvitation;
 use App\Models\InvitationGenerationRun;
+use App\Services\InvitationGenerationFileLock;
 use Illuminate\Bus\Batch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
@@ -25,58 +28,138 @@ class InvitationGenerationController extends Controller
         $design = $event->invitationDesign;
         abort_unless($design !== null, 422, 'ابتدا الگوی کارت دعوت را ذخیره کنید.');
 
-        $guestIds = $event->guests()->orderBy('id')->pluck('id');
-        $run = InvitationGenerationRun::create([
-            'event_id' => $event->id,
-            'event_invitation_design_id' => $design->id,
-            'template_path' => $design->template_path,
-            'template_width' => $design->template_width,
-            'template_height' => $design->template_height,
-            'configuration' => $design->configuration,
-            'status' => 'pending',
-            'total_guests' => $guestIds->count(),
-        ]);
+        $dispatchException = null;
+        $run = DB::transaction(function () use ($event, $design, &$dispatchException): ?InvitationGenerationRun {
+            Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
 
-        $event->guests()->whereKey($guestIds)->select(['id', 'uuid'])->orderBy('id')->chunkById(200, function ($guests) use ($run): void {
-            GeneratedInvitation::insert($guests->map(fn ($guest): array => [
-                'invitation_generation_run_id' => $run->id,
-                'guest_id' => $guest->id,
-                'guest_uuid' => $guest->uuid,
+            $activeRun = InvitationGenerationRun::query()
+                ->where('event_id', $event->id)
+                ->whereIn('status', InvitationGenerationRun::ACTIVE_STATUSES)
+                ->lockForUpdate()
+                ->first();
+
+            if ($activeRun !== null) {
+                return null;
+            }
+
+            $guestIds = $event->guests()->orderBy('id')->pluck('id');
+            $run = InvitationGenerationRun::create([
+                'event_id' => $event->id,
+                'event_invitation_design_id' => $design->id,
+                'template_path' => $design->template_path,
+                'template_width' => $design->template_width,
+                'template_height' => $design->template_height,
+                'configuration' => $design->configuration,
                 'status' => 'pending',
-                'created_at' => now(),
-                'updated_at' => now(),
-            ])->all());
+                'total_guests' => $guestIds->count(),
+            ]);
+
+            $event->guests()->whereKey($guestIds)->select(['id', 'uuid'])->orderBy('id')->chunkById(200, function ($guests) use ($run): void {
+                GeneratedInvitation::insert($guests->map(fn ($guest): array => [
+                    'invitation_generation_run_id' => $run->id,
+                    'guest_id' => $guest->id,
+                    'guest_uuid' => $guest->uuid,
+                    'status' => 'pending',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ])->all());
+            });
+
+            $run->update(['status' => 'running']);
+            $jobs = $guestIds->map(fn (int $guestId): RenderGuestInvitation => new RenderGuestInvitation($run->id, $guestId))->all();
+
+            try {
+                if ($jobs === []) {
+                    $this->dispatchFinalizer($run);
+
+                    return $run;
+                }
+
+                $batch = Bus::batch($jobs)
+                    ->name('Invitation generation: '.$event->name)
+                    ->onConnection('database')
+                    ->onQueue((string) config('invitations.queue'))
+                    ->then(function (Batch $batch) use ($run): void {
+                        $this->dispatchFinalizer($run);
+                    })
+                    ->catch(function (Batch $batch, Throwable $exception) use ($run): void {
+                        $this->markRunFailed($run->id, $exception->getMessage());
+                    })
+                    ->dispatch();
+
+                $run->update(['batch_id' => $batch->id]);
+            } catch (Throwable $exception) {
+                $run->update(['status' => 'failed', 'error_message' => $exception->getMessage()]);
+                $dispatchException = $exception;
+            }
+
+            return $run;
         });
 
-        $jobs = $guestIds->map(fn (int $guestId): RenderGuestInvitation => new RenderGuestInvitation($run->id, $guestId))->all();
-        $run->update(['status' => 'running']);
-
-        if ($jobs === []) {
-            $this->dispatchFinalizer($run);
-
-            return back()->with('success', 'تولید کارت‌های دعوت در صف قرار گرفت.');
+        if ($dispatchException !== null) {
+            throw $dispatchException;
         }
 
-        try {
-            $batch = Bus::batch($jobs)
-                ->name('Invitation generation: '.$event->name)
-                ->onConnection('database')
-                ->onQueue((string) config('invitations.queue'))
-                ->then(function (Batch $batch) use ($run): void {
-                    $this->dispatchFinalizer($run);
-                })
-                ->catch(function (Batch $batch, Throwable $exception) use ($run): void {
-                    $run->update(['status' => 'failed', 'error_message' => $exception->getMessage()]);
-                })
-                ->dispatch();
-
-            $run->update(['batch_id' => $batch->id]);
-        } catch (Throwable $exception) {
-            $run->update(['status' => 'failed', 'error_message' => $exception->getMessage()]);
-            throw $exception;
+        if ($run === null) {
+            return back()->withErrors(['generation' => 'تولید کارت دعوت برای این رویداد از قبل در حال انجام است.']);
         }
 
         return back()->with('success', 'تولید کارت‌های دعوت در صف قرار گرفت.');
+    }
+
+    public function cancel(Event $event, InvitationGenerationRun $run, InvitationGenerationFileLock $fileLock): RedirectResponse
+    {
+        abort_unless($run->event_id === $event->id, 404);
+        $requestedWhileActive = in_array($run->status, InvitationGenerationRun::ACTIVE_STATUSES, true);
+
+        $canCancel = DB::transaction(function () use ($run, $requestedWhileActive): bool {
+            $lockedRun = InvitationGenerationRun::query()->whereKey($run->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedRun->status === 'cancelled') {
+                return true;
+            }
+
+            if (! in_array($lockedRun->status, InvitationGenerationRun::ACTIVE_STATUSES, true)
+                && ! ($requestedWhileActive && $lockedRun->status === 'completed')) {
+                return false;
+            }
+
+            $lockedRun->update(['status' => 'cancelled', 'zip_path' => null, 'error_message' => null]);
+
+            return true;
+        });
+
+        if (! $canCancel) {
+            return back()->withErrors(['generation' => 'این تولید دیگر در حال انجام نیست.']);
+        }
+
+        $run->refresh();
+        $fileLock->withExclusiveLock($run->id, function () use ($run): void {
+            if ($run->batch_id !== null) {
+                Bus::findBatch($run->batch_id)?->cancel();
+            }
+
+            $queueConnection = config('queue.connections.database.connection');
+            DB::connection($queueConnection)->table(config('queue.connections.database.table'))
+                ->where('queue', config('invitations.queue'))
+                ->where(function ($query) use ($run): void {
+                    if ($run->batch_id !== null) {
+                        $query->where('payload', 'like', '%'.$run->batch_id.'%');
+                    }
+
+                    $query->orWhere('payload', 'like', '%invitation-finalizer-run-'.$run->id.'-end%');
+                })
+                ->delete();
+
+            $runDirectory = sprintf('events/%d/invitation-runs/%d', $run->event_id, $run->id);
+            $disk = Storage::disk('local');
+            if ($disk->directoryExists($runDirectory) && ! $disk->deleteDirectory($runDirectory)) {
+                throw new RuntimeException('Unable to remove the cancelled invitation files.');
+            }
+            $run->invitations()->delete();
+        });
+
+        return back()->with('success', 'تولید کارت دعوت لغو شد و فایل‌های این اجرا حذف شدند.');
     }
 
     public function status(Event $event, InvitationGenerationRun $run): JsonResponse
@@ -132,11 +215,26 @@ class InvitationGenerationController extends Controller
 
     private function dispatchFinalizer(InvitationGenerationRun $run): void
     {
+        if (! InvitationGenerationRun::query()
+            ->whereKey($run->id)
+            ->whereIn('status', InvitationGenerationRun::ACTIVE_STATUSES)
+            ->exists()) {
+            return;
+        }
+
         try {
             FinalizeInvitationZip::dispatch($run->id);
         } catch (Throwable $exception) {
-            $run->update(['status' => 'failed', 'error_message' => $exception->getMessage()]);
+            $this->markRunFailed($run->id, $exception->getMessage());
             throw $exception;
         }
+    }
+
+    private function markRunFailed(int $runId, string $errorMessage): void
+    {
+        InvitationGenerationRun::query()
+            ->whereKey($runId)
+            ->whereIn('status', InvitationGenerationRun::ACTIVE_STATUSES)
+            ->update(['status' => 'failed', 'error_message' => $errorMessage]);
     }
 }
